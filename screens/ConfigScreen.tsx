@@ -52,6 +52,8 @@ import {
   MessageBlock,
   TimerBlockSchema,
   PauseBlockSchema,
+  RepsBlock,
+  RepsBlockSchema,
   MessageBlockSchema,
   ProgramSchema,
   Pacing,
@@ -659,26 +661,38 @@ const ConfigScreen = ({
             items={program.blocks.map(b => b.id)}
           >
             {program.blocks.map((block, index) => {
-              const blockTypes = ["timer", "pause", "message"] as const
+              const blockTypes = ["timer", "pause", "reps", "message"] as const
               const blockParseResults = BlockSchema.safeParse(block)
-              const errors = blockParseResults.success
-                ? {}
-                : blockParseResults.error.formErrors.fieldErrors
+              const errors: Partial<Record<string, string[]>> =
+                blockParseResults.success
+                  ? {}
+                  : blockParseResults.error.formErrors.fieldErrors
 
               const onTypeChange = (typeIndex: number) => {
+                // Pacing carries over between the block types that have it
+                const pacing = "pacing" in block ? block.pacing : undefined
                 const newBlocks: {
                   timer: TimerBlock
                   pause: PauseBlock
+                  reps: RepsBlock
                   message: MessageBlock
                 } = {
                   timer: TimerBlockSchema.parse({
                     type: "timer",
                     name: block.name || "New timer block",
                     seconds: 30,
+                    pacing,
                   }),
                   pause: PauseBlockSchema.parse({
                     type: "pause",
                     name: block.name || "New pause block",
+                    pacing,
+                  }),
+                  reps: RepsBlockSchema.parse({
+                    type: "reps",
+                    name: block.name || "New reps block",
+                    reps: 10,
+                    pacing,
                   }),
                   message: MessageBlockSchema.parse({
                     type: "message",
@@ -732,37 +746,36 @@ const ConfigScreen = ({
               }
 
               const onRepsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-                const reps = parseInt(e.target.value) || undefined
-                if (block.type === "pause" && reps !== block.reps)
+                const reps = Number(e.target.value)
+                // Only whole reps are saved: an invalid program in storage
+                // would fail to load
+                if (
+                  block.type === "reps" &&
+                  Number.isInteger(reps) &&
+                  reps > 0 &&
+                  reps !== block.reps
+                )
                   debouncedSend({
                     type: "UPDATE_BLOCK",
                     index,
-                    block: {
-                      ...block,
-                      type: "pause",
-                      reps,
-                    },
+                    block: { ...block, reps },
                   })
               }
 
               const onSequenceChange = (sequence: string) => {
-                if (
-                  block.type === "pause" &&
-                  sequence !== (block.sequence || "once")
-                )
+                if (block.type === "reps" && sequence !== block.sequence)
                   send({
                     type: "UPDATE_BLOCK",
                     index,
                     block: {
                       ...block,
-                      type: "pause",
                       sequence: sequence as "once" | "each side",
                     },
                   })
               }
 
               const onPacingChange = (pacing: Pacing) => {
-                if (block.type === "timer" || block.type === "pause")
+                if (block.type !== "message")
                   debouncedSend({
                     type: "UPDATE_BLOCK",
                     index,
@@ -806,8 +819,14 @@ const ConfigScreen = ({
                   id={block.id}
                   text={block.name}
                   seconds={block.type === "timer" ? block.seconds : undefined}
-                  reps={block.type === "pause" ? block?.reps || 0 : undefined}
-                  sequence={block.type === "pause" ? block.sequence : undefined}
+                  reps={
+                    block.type === "reps"
+                      ? block.reps
+                      : block.type === "pause"
+                        ? 0
+                        : undefined
+                  }
+                  sequence={block.type === "reps" ? block.sequence : undefined}
                   message={block.type === "message"}
                   error={Object.keys(errors).length > 0}
                   disabled={block.disabled}
@@ -821,12 +840,18 @@ const ConfigScreen = ({
                     onChange={onTypeChange}
                     variant="unstyled"
                   >
-                    <TabList display="grid" gridTemplateColumns="1fr 1fr 1fr">
+                    <TabList
+                      display="grid"
+                      gridTemplateColumns="repeat(4, 1fr)"
+                    >
                       <ChipTab isDisabled={block.disabled} colorScheme="blue">
                         Timer
                       </ChipTab>
                       <ChipTab isDisabled={block.disabled} colorScheme="purple">
                         Pause
+                      </ChipTab>
+                      <ChipTab isDisabled={block.disabled} colorScheme="orange">
+                        Reps
                       </ChipTab>
                       <ChipTab isDisabled={block.disabled} colorScheme="green">
                         Message
@@ -909,21 +934,46 @@ const ConfigScreen = ({
                             {errors?.name?.join(" and ")}
                           </FormErrorMessage>
                         </FormControl>
+                        <PacingFields
+                          pacing={
+                            block.type === "pause" ? block.pacing : undefined
+                          }
+                          showLeadTime
+                          isDisabled={block.disabled}
+                          onChange={onPacingChange}
+                        />
+                      </FlexTabPanel>
+
+                      <FlexTabPanel>
+                        <FormControl
+                          isDisabled={block.disabled}
+                          isInvalid={!!errors?.name}
+                        >
+                          <FormLabel>Name</FormLabel>
+                          <InputWithCustomPronunciation
+                            defaultValue={block.name}
+                            placeholder="Name"
+                            onChange={onNameChange}
+                            isProvided={!!block.pronunciation}
+                            onClick={() => setIndexToSetPronunciation(index)}
+                          />
+                          <FormErrorMessage>
+                            {errors?.name?.join(" and ")}
+                          </FormErrorMessage>
+                        </FormControl>
                         <Grid templateColumns="1fr 1fr" gap={6}>
                           <FormControl
                             isDisabled={block.disabled}
                             isInvalid={!!errors?.reps}
                           >
-                            <FormLabel
-                              optionalIndicator={<OptionalIndicator />}
-                            >
-                              Reps
-                            </FormLabel>
+                            <FormLabel>Reps</FormLabel>
                             <Input
                               defaultValue={
-                                block.type === "pause" ? block.reps || "" : ""
+                                block.type === "reps" ? block.reps : ""
                               }
                               type="number"
+                              inputMode="numeric"
+                              min={1}
                               placeholder="Reps"
                               variant="filled"
                               onChange={onRepsChange}
@@ -936,9 +986,7 @@ const ConfigScreen = ({
                             <FormLabel>Sequence</FormLabel>
                             <SegmentedControl
                               value={
-                                block.type === "pause"
-                                  ? block.sequence || "once"
-                                  : "once"
+                                block.type === "reps" ? block.sequence : "once"
                               }
                               options={[
                                 { value: "once", label: "once" },
@@ -950,7 +998,7 @@ const ConfigScreen = ({
                         </Grid>
                         <PacingFields
                           pacing={
-                            block.type === "pause" ? block.pacing : undefined
+                            block.type === "reps" ? block.pacing : undefined
                           }
                           showLeadTime
                           isDisabled={block.disabled}

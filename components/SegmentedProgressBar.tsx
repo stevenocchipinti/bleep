@@ -91,9 +91,7 @@ const SegmentedProgressBar = () => {
   const currentBlock = program?.blocks[currentBlockIndex]
   // Paced reps have a known length, so they fill up like a timer does
   const pacedReps =
-    currentBlock?.type === "pause" && currentBlock.reps && tempoOf(currentBlock)
-      ? currentBlock
-      : null
+    currentBlock?.type === "reps" && tempoOf(currentBlock) ? currentBlock : null
   const pacedFraction = () => {
     if (!pacedReps) return 0
     // Each side gets half the segment
@@ -152,7 +150,7 @@ const SegmentedProgressBar = () => {
       indeterminate:
         isRunning &&
         currentBlockIndex === index &&
-        block.type === "pause" &&
+        (block.type === "pause" || block.type === "reps") &&
         !pacedReps,
     }
   })

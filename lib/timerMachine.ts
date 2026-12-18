@@ -230,20 +230,28 @@ export interface CurrentProgram {
   leadSecondsRemaining: number
 }
 /**
- * How long a block runs and counts in for. Paced pause blocks with reps run
- * for as long as their reps take; without reps they wait for Continue.
+ * How long a block runs and counts in for. Paced reps blocks run for as long
+ * as their reps take; paced pause blocks wait for Continue.
  */
 export const blockTimes = (block?: Block) => {
   if (block?.type === "timer")
     return { seconds: block.seconds, leadSeconds: block.leadSeconds }
   const tempo = tempoOf(block)
-  if (block?.type === "pause" && tempo)
+  if ((block?.type === "pause" || block?.type === "reps") && tempo)
     return {
-      seconds: block.reps ? pacedSeconds(tempo, block.reps) : 0,
+      seconds: block.type === "reps" ? pacedSeconds(tempo, block.reps) : 0,
       leadSeconds: block.pacing?.leadSeconds ?? 0,
     }
   return { seconds: 0, leadSeconds: 0 }
 }
+
+/** Whether a block is done on the left, then the right. */
+export const isEachSide = (block?: Block) =>
+  block?.type === "reps" && block.sequence === "each side"
+
+/** The side to start a block on, if it's done on each side. */
+const startingSide = (block?: Block) =>
+  isEachSide(block) ? ("left" as const) : null
 
 export const currentProgramFrom = (context: Context): CurrentProgram => {
   const {
@@ -543,15 +551,15 @@ const timerMachine = createMachine(
                             },
                             {
                               target: "Annoucing starting in",
-                              cond: "isPacedPauseWithLeadIn",
+                              cond: "isPacedWithLeadIn",
                             },
                             {
                               target: "Pacing reps",
-                              cond: "isPacedPauseWithReps",
+                              cond: "isPacedReps",
                             },
                             {
                               target: "Awaiting continue",
-                              cond: "isPauseBlock",
+                              cond: "awaitsContinue",
                             },
                             {
                               target: "Announcing message",
@@ -973,28 +981,23 @@ const timerMachine = createMachine(
           currentProgramFrom(context)
         return (
           leadSecondsRemaining <= 0 &&
-          currentBlock?.type === "pause" &&
-          !!currentBlock.reps &&
+          currentBlock?.type === "reps" &&
           !!tempoOf(currentBlock)
         )
       },
       // Only counts in when starting the block, not when resuming it
-      isPacedPauseWithLeadIn: context => {
+      isPacedWithLeadIn: context => {
         const { currentBlock, leadSecondsRemaining } =
           currentProgramFrom(context)
         return (
-          currentBlock?.type === "pause" &&
+          (currentBlock?.type === "pause" || currentBlock?.type === "reps") &&
           !!tempoOf(currentBlock) &&
           leadSecondsRemaining > 0
         )
       },
-      isPacedPauseWithReps: context => {
+      isPacedReps: context => {
         const { currentBlock } = currentProgramFrom(context)
-        return (
-          currentBlock?.type === "pause" &&
-          !!currentBlock.reps &&
-          !!tempoOf(currentBlock)
-        )
+        return currentBlock?.type === "reps" && !!tempoOf(currentBlock)
       },
       pacedRepsFinished: context =>
         currentProgramFrom(context).secondsRemaining <= 0,
@@ -1002,9 +1005,7 @@ const timerMachine = createMachine(
         if (currentProgramFrom(context).secondsRemaining > 0) return false
         const { currentBlock } = currentProgramFrom(context)
         return (
-          currentBlock?.type === "pause" &&
-          currentBlock.sequence === "each side" &&
-          !!currentBlock.reps &&
+          isEachSide(currentBlock) &&
           (context.currentSide === "left" || context.currentSide === null)
         )
       },
@@ -1020,9 +1021,13 @@ const timerMachine = createMachine(
         const { program, currentBlock } = currentProgramFrom(context)
         return !!program && currentBlock.type === "timer"
       },
-      isPauseBlock: context => {
+      // Pause blocks, and reps blocks that aren't paced
+      awaitsContinue: context => {
         const { program, currentBlock } = currentProgramFrom(context)
-        return !!program && currentBlock.type === "pause"
+        return (
+          !!program &&
+          (currentBlock.type === "pause" || currentBlock.type === "reps")
+        )
       },
       isMessageBlock: context => {
         const { program, currentBlock } = currentProgramFrom(context)
@@ -1040,11 +1045,7 @@ const timerMachine = createMachine(
       },
       shouldSwitchSides: context => {
         const { currentBlock } = currentProgramFrom(context)
-        if (
-          currentBlock?.type === "pause" &&
-          currentBlock.sequence === "each side" &&
-          currentBlock.reps
-        ) {
+        if (isEachSide(currentBlock)) {
           const { currentSide } = context
           // If currentSide is null we haven't switched yet — treat as "left"
           return currentSide === "left" || currentSide === null
@@ -1086,15 +1087,7 @@ const timerMachine = createMachine(
         currentSide: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
           const block = blocks[currentBlockIndex + 1]
-          // Initialize to "left" if entering a pause with "each side" sequence
-          if (
-            block?.type === "pause" &&
-            block.sequence === "each side" &&
-            block.reps
-          ) {
-            return "left" as const
-          }
-          return null
+          return startingSide(block)
         },
         leadSecondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
@@ -1110,15 +1103,7 @@ const timerMachine = createMachine(
         currentSide: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
           const block = blocks[currentBlockIndex - 1]
-          // Initialize to "left" if entering a pause with "each side" sequence
-          if (
-            block?.type === "pause" &&
-            block.sequence === "each side" &&
-            block.reps
-          ) {
-            return "left" as const
-          }
-          return null
+          return startingSide(block)
         },
         leadSecondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
@@ -1134,15 +1119,7 @@ const timerMachine = createMachine(
         currentSide: context => {
           const { blocks } = currentProgramFrom(context)
           const block = blocks[0]
-          // Initialize to "left" if first block is a pause with "each side" sequence
-          if (
-            block?.type === "pause" &&
-            block.sequence === "each side" &&
-            block.reps
-          ) {
-            return "left" as const
-          }
-          return null
+          return startingSide(block)
         },
         leadSecondsRemaining: context =>
           blockTimes(currentProgramFrom(context).blocks[0]).leadSeconds,
@@ -1161,15 +1138,7 @@ const timerMachine = createMachine(
         currentSide: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
           const nextBlock = blocks[currentBlockIndex + 1]
-          // Initialize to "left" if next block is a pause with "each side" sequence
-          if (
-            nextBlock?.type === "pause" &&
-            nextBlock.sequence === "each side" &&
-            nextBlock.reps
-          ) {
-            return "left" as const
-          }
-          return null
+          return startingSide(nextBlock)
         },
       }),
       stopTalking: () => {
@@ -1179,10 +1148,7 @@ const timerMachine = createMachine(
         const { currentBlock, secondsRemaining } = currentProgramFrom(context)
         const tempo = tempoOf(currentBlock)
         if (!tempo) return
-        const reps =
-          currentBlock.type === "pause" && currentBlock.reps
-            ? currentBlock.reps
-            : null
+        const reps = currentBlock.type === "reps" ? currentBlock.reps : null
         startPacing({
           tempo,
           reps,
@@ -1493,7 +1459,7 @@ const timerMachine = createMachine(
           return speak(
             `${block.pronunciation ?? block.name} for ${block.seconds} seconds`,
           )
-        else if (block?.type === "pause" && block?.reps && block.reps > 0) {
+        else if (block?.type === "reps") {
           // Handle "each side" sequence
           if (block.sequence === "each side") {
             const side = context.currentSide || "left"

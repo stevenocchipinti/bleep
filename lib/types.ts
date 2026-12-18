@@ -32,7 +32,7 @@ export const TempoSchema = z.tuple([
 export const PacingSchema = z.object({
   enabled: z.boolean().default(false),
   tempo: TempoSchema.default([3, 1, 1, 0]),
-  /** Get-ready time before a paced pause block's first rep. */
+  /** Get-ready time before a paced pause or reps block starts. */
   leadSeconds: z.number().int().nonnegative().default(3),
 })
 
@@ -47,11 +47,22 @@ export const TimerBlockSchema = z.object({
   pacing: optionalPacing,
 })
 
+/** Waits for Continue. With pacing, keeps the tempo going until then. */
 export const PauseBlockSchema = z.object({
   ...commonBlockProperties,
   type: z.literal("pause"),
-  reps: z.number().positive().optional(),
-  sequence: z.enum(["once", "each side"]).default("once").optional(),
+  pacing: optionalPacing,
+})
+
+/**
+ * A set of reps, optionally on each side. Waits for Continue, unless it's
+ * paced, when it moves on once the reps are done.
+ */
+export const RepsBlockSchema = z.object({
+  ...commonBlockProperties,
+  type: z.literal("reps"),
+  reps: z.number().int().positive(),
+  sequence: z.enum(["once", "each side"]).default("once"),
   pacing: optionalPacing,
 })
 
@@ -61,11 +72,33 @@ export const MessageBlockSchema = z.object({
   message: z.string().nonempty(),
 })
 
-export const BlockSchema = z.discriminatedUnion("type", [
-  TimerBlockSchema,
-  PauseBlockSchema,
-  MessageBlockSchema,
-])
+/**
+ * Reps used to be an optional field on pause blocks. Those are read as reps
+ * blocks now, so saved programs and old share links keep working.
+ */
+const migrateBlock = (block: unknown) => {
+  if (
+    block &&
+    typeof block === "object" &&
+    "type" in block &&
+    block.type === "pause" &&
+    "reps" in block &&
+    typeof block.reps === "number" &&
+    block.reps > 0
+  )
+    return { ...block, type: "reps", reps: Math.ceil(block.reps) }
+  return block
+}
+
+export const BlockSchema = z.preprocess(
+  migrateBlock,
+  z.discriminatedUnion("type", [
+    TimerBlockSchema,
+    PauseBlockSchema,
+    RepsBlockSchema,
+    MessageBlockSchema,
+  ]),
+)
 
 export const ProgramUrlSchema = z
   .string()
@@ -108,6 +141,7 @@ export const AllCompletionsSchema = z.array(CompletionSchema)
 
 export type TimerBlock = z.infer<typeof TimerBlockSchema>
 export type PauseBlock = z.infer<typeof PauseBlockSchema>
+export type RepsBlock = z.infer<typeof RepsBlockSchema>
 export type MessageBlock = z.infer<typeof MessageBlockSchema>
 export type Block = z.infer<typeof BlockSchema>
 export type Program = z.infer<typeof ProgramSchema>

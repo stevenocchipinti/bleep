@@ -4,7 +4,7 @@ import React from "react"
 
 interface ChipProps extends TextProps {
   children: React.ReactNode
-  colorScheme: "blue" | "purple" | "green" | "gray" | "red"
+  colorScheme: "blue" | "purple" | "orange" | "green" | "gray" | "red"
   isSelected?: boolean
   isDisabled?: boolean
 }
@@ -77,7 +77,8 @@ const PauseChip = ({
   disabled?: boolean
   sequence?: "once" | "each side"
 }) => (
-  <Chip colorScheme={disabled ? "gray" : "purple"}>
+  // Pause blocks have no reps; reps blocks get their own colour
+  <Chip colorScheme={disabled ? "gray" : reps === 0 ? "purple" : "orange"}>
     {reps === 0 ? (
       <PauseIcon h={5} mx="auto" />
     ) : sequence === "each side" ? (

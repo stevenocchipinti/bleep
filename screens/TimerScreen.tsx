@@ -17,7 +17,7 @@ import {
   ExclamationIcon,
   NotesIcon,
 } from "components/icons"
-import { currentProgramFrom } from "lib/timerMachine"
+import { currentProgramFrom, isEachSide } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
 import PacingRing from "components/PacingRing"
@@ -70,11 +70,9 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
       ) : (
         <CircularProgressBar />
       )
-    ) : currentBlock?.type === "pause" ? (
+    ) : currentBlock?.type === "pause" || currentBlock?.type === "reps" ? (
       <ContinueButton
-        showSideIndicators={
-          currentBlock.sequence === "each side" && !!currentBlock.reps
-        }
+        showSideIndicators={isEachSide(currentBlock)}
         currentSide={state.context.currentSide}
         size={size ?? 300}
       />
@@ -194,10 +192,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
               size="3xl"
               textAlign="center"
             >
-              {currentBlock.type === "pause" &&
-                currentBlock?.reps &&
-                currentBlock.reps > 0 &&
-                `${currentBlock.reps}⨯ `}
+              {currentBlock.type === "reps" && `${currentBlock.reps}⨯ `}
               {currentBlock.name}
             </Heading>
 

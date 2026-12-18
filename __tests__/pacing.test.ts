@@ -145,7 +145,7 @@ describe("timerMachine pacing", () => {
   it("counts in, paces each side's reps, then moves on by itself", async () => {
     const service = await start([
       {
-        type: "pause",
+        type: "reps",
         name: "Lunges",
         reps: 2,
         sequence: "each side",
