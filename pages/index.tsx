@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { Flex, useDisclosure } from "@chakra-ui/react"
 import { useMachine } from "@xstate/react"
 
@@ -10,7 +10,10 @@ import ConfigScreen from "screens/ConfigScreen"
 import TimerScreen from "screens/TimerScreen"
 import { useTimerActor } from "lib/useTimerMachine"
 import { currentProgramFrom } from "lib/timerMachine"
-import breathingMachine, { isRecordableSession } from "lib/breathingMachine"
+import breathingMachine, {
+  BreathingContext,
+  isRecordableSession,
+} from "lib/breathingMachine"
 import { patternById } from "lib/breathingPatterns"
 import { breathingProgramId } from "lib/breathingHistory"
 import { CompletionSchema } from "lib/types"
@@ -27,22 +30,39 @@ const Page = () => {
   // Slides 1 and 2 show either the selected program or breathing, whichever
   // was opened last from the home screen
   const [mode, setMode] = useState<"program" | "breathe">("program")
+  // Sessions already logged, so later progress updates the same record
+  const recordedSessionIds = useRef(new Set<string>())
+  const recordSession = (context: BreathingContext) => {
+    if (!isRecordableSession(context)) return
+    const completedAt = new Date().toISOString()
+    if (recordedSessionIds.current.has(context.sessionId)) {
+      send({
+        type: "UPDATE_COMPLETION",
+        completionId: context.sessionId,
+        completedAt,
+        durationSeconds: context.elapsedSeconds,
+      })
+      return
+    }
+    recordedSessionIds.current.add(context.sessionId)
+    const pattern = patternById(context.patternId)
+    send({
+      type: "ADD_COMPLETION",
+      completion: CompletionSchema.parse({
+        id: context.sessionId,
+        programId: breathingProgramId(pattern.id),
+        programName: pattern.name,
+        completedAt,
+        durationSeconds: context.elapsedSeconds,
+      }),
+    })
+  }
+
   const [breathState, breathSend] = useMachine(breathingMachine, {
     actions: {
-      // Log every real session, including open-ended and stopped-early ones
-      sessionEnded: context => {
-        if (!isRecordableSession(context)) return
-        const pattern = patternById(context.patternId)
-        send({
-          type: "ADD_COMPLETION",
-          completion: CompletionSchema.parse({
-            programId: breathingProgramId(pattern.id),
-            programName: pattern.name,
-            completedAt: new Date().toISOString(),
-            durationSeconds: context.elapsedSeconds,
-          }),
-        })
-      },
+      // Log every real session, including open-ended and abandoned ones
+      sessionProgressed: recordSession,
+      sessionEnded: recordSession,
     },
   })
   const isBreathing = mode === "breathe"

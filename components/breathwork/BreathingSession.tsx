@@ -4,6 +4,7 @@ import { ArrowBackIcon, ChevronDownIcon } from "@chakra-ui/icons"
 import {
   Button,
   Flex,
+  GridItem,
   Heading,
   IconButton,
   Menu,
@@ -14,7 +15,10 @@ import {
   Text,
 } from "@chakra-ui/react"
 
-import breathingMachine, { BreathingEvent } from "lib/breathingMachine"
+import breathingMachine, {
+  BreathingEvent,
+  isRecordableSession,
+} from "lib/breathingMachine"
 import useWakeLock from "lib/useWakeLock"
 import {
   TARGET_OPTIONS,
@@ -25,7 +29,13 @@ import {
 } from "lib/breathingPatterns"
 import { FooterButton, SwipeableChild } from "components/SwipeableView"
 import { Segment, SegmentedBar } from "components/SegmentedProgressBar"
-import { CheckIcon, PauseIcon, PlayIcon, VibrateIcon } from "components/icons"
+import {
+  CheckIcon,
+  PauseIcon,
+  PlayIcon,
+  StopIcon,
+  VibrateIcon,
+} from "components/icons"
 import { useTimerActor } from "lib/useTimerMachine"
 
 import BreathingCircle from "./BreathingCircle"
@@ -79,6 +89,7 @@ const BreathingSession = ({
   const paused = state.matches("paused")
   const complete = state.matches("complete")
   const status = running ? "running" : paused ? "paused" : "idle"
+  const canFinish = (running || paused) && isRecordableSession(state.context)
 
   const phaseKey = `${cycles}:${phaseIndex}`
 
@@ -167,9 +178,15 @@ const BreathingSession = ({
             {formatDuration(elapsedSeconds)} · {cycles}{" "}
             {cycles === 1 ? "breath" : "breaths"}
           </Text>
-          <Flex gap={3} pt={6}>
+          <Flex gap={3} pt={6} wrap="wrap" justify="center">
             <Button variant="outline" onClick={() => send({ type: "START" })}>
               Again
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => send({ type: "KEEP_GOING" })}
+            >
+              Keep going
             </Button>
             <Button variant="brand" onClick={onDone}>
               Done
@@ -203,14 +220,26 @@ const BreathingSession = ({
         )
       }
       footer={
-        <FooterButton
-          span={4}
-          variant="ghost"
-          aria-label={running ? "Pause" : paused ? "Resume" : "Start"}
-          onClick={toggle}
-        >
-          {running ? <PauseIcon maxH={7} /> : <PlayIcon maxH={7} />}
-        </FooterButton>
+        <>
+          <FooterButton
+            variant="ghost"
+            aria-label="Finish"
+            isDisabled={!canFinish}
+            onClick={() => send({ type: "FINISH" })}
+          >
+            <StopIcon maxH={7} />
+          </FooterButton>
+          <FooterButton
+            span={2}
+            variant="ghost"
+            aria-label={running ? "Pause" : paused ? "Resume" : "Start"}
+            onClick={toggle}
+          >
+            {running ? <PauseIcon maxH={7} /> : <PlayIcon maxH={7} />}
+          </FooterButton>
+          {/* Keeps play/pause centred */}
+          <GridItem />
+        </>
       }
     >
       <Flex

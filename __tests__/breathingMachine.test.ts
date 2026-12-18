@@ -136,3 +136,93 @@ describe("sessionEnded", () => {
     service.stop()
   })
 })
+
+describe("session recording", () => {
+  const recordingService = () => {
+    const events: { kind: string; sessionId: string; elapsed: number }[] = []
+    const service = interpret(
+      breathingMachine.withConfig({
+        services: { ticker: () => () => {} },
+        actions: {
+          sessionProgressed: c =>
+            events.push({
+              kind: "progress",
+              sessionId: c.sessionId,
+              elapsed: c.elapsedSeconds,
+            }),
+          sessionEnded: c =>
+            events.push({
+              kind: "ended",
+              sessionId: c.sessionId,
+              elapsed: c.elapsedSeconds,
+            }),
+        },
+      }),
+    ).start()
+    return { service, events }
+  }
+
+  it("reports progress after every full breath of an open session", () => {
+    const { service, events } = recordingService()
+    service.send({ type: "SET_PATTERN", patternId: "box" })
+    service.send({ type: "START" })
+    const { sessionId } = service.state.context
+
+    tick(service, 32)
+    expect(events).toEqual([
+      { kind: "progress", sessionId, elapsed: 16 },
+      { kind: "progress", sessionId, elapsed: 32 },
+    ])
+
+    service.stop()
+  })
+
+  it("finishes an open session once it's long enough to record", () => {
+    const { service, events } = recordingService()
+    service.send({ type: "SET_PATTERN", patternId: "box" })
+    service.send({ type: "START" })
+
+    // Not a full breath yet, so there's nothing to finish
+    tick(service, 4)
+    service.send({ type: "FINISH" })
+    expect(service.state.value).toBe("running")
+
+    tick(service, 12)
+    service.send({ type: "PAUSE" })
+    service.send({ type: "FINISH" })
+    expect(service.state.value).toBe("complete")
+    expect(events.at(-1)).toMatchObject({ kind: "ended", elapsed: 16 })
+
+    service.stop()
+  })
+
+  it("keeps going past the target as the same session", () => {
+    const { service, events } = recordingService()
+    service.send({ type: "SET_PATTERN", patternId: "box" })
+    service.send({ type: "SET_TARGET", targetSeconds: 20 })
+    service.send({ type: "START" })
+    const { sessionId } = service.state.context
+
+    tick(service, 20)
+    expect(service.state.value).toBe("complete")
+
+    service.send({ type: "KEEP_GOING" })
+    expect(service.state.value).toBe("running")
+    expect(service.state.context).toMatchObject({
+      sessionId,
+      targetSeconds: null,
+      elapsedSeconds: 20,
+    })
+
+    tick(service, 10)
+    service.send({ type: "FINISH" })
+    expect(service.state.value).toBe("complete")
+    expect(events.at(-1)).toEqual({ kind: "ended", sessionId, elapsed: 30 })
+
+    // Starting again is a new session
+    service.send({ type: "START" })
+    expect(service.state.context.sessionId).not.toBe(sessionId)
+
+    service.stop()
+  })
+})

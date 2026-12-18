@@ -814,6 +814,17 @@ const timerMachine = createMachine(
               onDone: "loaded",
               onError: "loaded",
             },
+            // Changes that arrive mid-save restart it so they aren't dropped
+            on: {
+              ADD_COMPLETION: {
+                target: "saving",
+                actions: "addCompletion",
+              },
+              UPDATE_COMPLETION: {
+                target: "saving",
+                actions: "updateCompletion",
+              },
+            },
           },
         },
 
