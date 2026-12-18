@@ -197,30 +197,40 @@ const Page = () => {
             <></>
           )}
 
-          {isBreathing ? (
-            <BreathingSession
-              state={breathState}
-              send={breathSend}
-              onBack={() => {
-                breathSend({ type: "STOP" })
-                history.go(-1)
-                setSlideIndex(1)
-              }}
-              onDone={() => {
-                history.go(-2)
-                setSlideIndex(0)
-              }}
-            />
-          ) : program !== null ? (
-            <TimerScreen
-              goBack={() => {
-                history.go(-1)
-                setSlideIndex(1)
-              }}
-            />
-          ) : (
-            <></>
-          )}
+          {
+            // Only add the third slide when there's something on it. The
+            // swipe library counts null children as slides, so it has to be
+            // left out entirely to stop habit-only programs swiping to an
+            // empty timer.
+            isBreathing
+              ? [
+                  <BreathingSession
+                    key="breathing"
+                    state={breathState}
+                    send={breathSend}
+                    onBack={() => {
+                      breathSend({ type: "STOP" })
+                      history.go(-1)
+                      setSlideIndex(1)
+                    }}
+                    onDone={() => {
+                      history.go(-2)
+                      setSlideIndex(0)
+                    }}
+                  />,
+                ]
+              : program !== null && hasBlocks
+                ? [
+                    <TimerScreen
+                      key="timer"
+                      goBack={() => {
+                        history.go(-1)
+                        setSlideIndex(1)
+                      }}
+                    />,
+                  ]
+                : []
+          }
         </SwipableParent>
       </Flex>
     </>
