@@ -1,5 +1,5 @@
 import { Ref, useRef } from "react"
-import { Box, Flex } from "@chakra-ui/react"
+import { Box, Flex, keyframes } from "@chakra-ui/react"
 import { TimerBlock } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
 import { currentProgramFrom } from "lib/timerMachine"
@@ -8,7 +8,15 @@ import { useBlockAnimation, useProgress } from "./useProgress"
 export interface Segment {
   width: number
   percentDone: number
+  /** Under way, but with no set length (e.g. waiting for Continue). */
+  indeterminate?: boolean
 }
+
+// A highlight that sweeps back and forth across the segment
+const sweep = keyframes`
+  from { left: -40%; }
+  to { left: 100%; }
+`
 
 interface SegmentedBarProps {
   segments: Segment[]
@@ -41,13 +49,34 @@ export const SegmentedBar = ({
           transform={`scaleX(${segment.percentDone})`}
           transformOrigin="left"
         />
+        {segment.indeterminate && (
+          <Box
+            data-testid="indeterminate-progress"
+            position="absolute"
+            top={0}
+            bottom={0}
+            w="40%"
+            bg="teal.300"
+            borderRadius="full"
+            animation={`${sweep} 1.2s ease-in-out infinite alternate`}
+            sx={{
+              "@media (prefers-reduced-motion: reduce)": {
+                animation: "none",
+                left: 0,
+                width: "100%",
+                opacity: 0.5,
+              },
+            }}
+          />
+        )}
       </Box>
     ))}
   </Flex>
 )
 
 const SegmentedProgressBar = () => {
-  const { state } = useTimerActor()
+  const { state, is } = useTimerActor()
+  const isRunning = is("running")
   const { program, currentBlockIndex } = currentProgramFrom(state.context)
   const { percentageLeft } = useProgress()
   const currentFillRef = useRef<HTMLDivElement>(null)
@@ -80,6 +109,8 @@ const SegmentedProgressBar = () => {
     return {
       width: block.type === "timer" ? block.seconds || 0 : averageBlockSeconds,
       percentDone,
+      indeterminate:
+        isRunning && currentBlockIndex === index && block.type === "pause",
     }
   })
 
