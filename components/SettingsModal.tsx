@@ -18,7 +18,6 @@ import {
   ModalFooter,
   ModalProps,
   FormErrorMessage,
-  FormHelperText,
   AlertDialog,
   AlertDialogBody,
   AlertDialogContent,
@@ -36,14 +35,13 @@ import {
   Divider,
 } from "@chakra-ui/react"
 import { useVoices } from "lib/audio"
-import { startPacing, unlockAudio } from "lib/pacing"
+import PacingSoundSetting from "components/PacingSoundSetting"
 import {
   AllPrograms,
   AllProgramsSchema,
   AllCompletions,
   AllCompletionsSchema,
 } from "lib/types"
-import type { PacingSound } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
 import { useEffect, useRef, useState } from "react"
 
@@ -185,41 +183,12 @@ const SettingsModal = ({ isOpen, onClose, ...props }: SettingsModalProps) => {
                     </Select>
                   </FormControl>
 
-                  <FormControl>
-                    <FormLabel htmlFor="pacing-sound">Pacing sound</FormLabel>
-                    <HStack>
-                      <Select
-                        id="pacing-sound"
-                        value={settings.pacingSound}
-                        onChange={e =>
-                          send({
-                            type: "SET_PACING_SOUND",
-                            sound: e.target.value as PacingSound,
-                          })
-                        }
-                      >
-                        <option value="glide">Gliding tone</option>
-                        <option value="whoosh">Breath whoosh</option>
-                        <option value="voice">Spoken count</option>
-                      </Select>
-                      <Button
-                        flexShrink={0}
-                        onClick={() => {
-                          unlockAudio()
-                          startPacing({
-                            tempo: [2, 0, 2, 0],
-                            reps: 1,
-                            sound: settings.pacingSound,
-                          })
-                        }}
-                      >
-                        Try it
-                      </Button>
-                    </HStack>
-                    <FormHelperText>
-                      Paced blocks use this to keep time with each rep
-                    </FormHelperText>
-                  </FormControl>
+                  <PacingSoundSetting
+                    sound={settings.pacingSound}
+                    onChange={sound =>
+                      send({ type: "SET_PACING_SOUND", sound })
+                    }
+                  />
                 </VStack>
               </TabPanel>
               <TabPanel>

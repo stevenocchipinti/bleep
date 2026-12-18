@@ -130,6 +130,8 @@ interface Session {
   interval: ReturnType<typeof setInterval>
   /** Set up per sound when the session starts. */
   segment: (start: number, duration: number, phase: number) => void
+  /** Fades out the sound once a set number of reps is done. */
+  end: (at: number) => void
 }
 
 let session: Session | null = null
@@ -168,8 +170,41 @@ const chime = (s: Session, at: number) =>
 
 /** Ticks on each whole second of a phase, so the count is still audible. */
 const ticksFor = (s: Session, start: number, duration: number) => {
-  for (let k = 0; k < duration - 1e-6; k++) tick(s, start + k)
+  for (let k = 0; k < duration - 1e-6; k++)
+    if (start + k >= s.ctx.currentTime) tick(s, start + k)
 }
+
+/**
+ * Slide `param` from `from` to `to` between `start` and `end`. If the slide
+ * is already under way it picks up from part way, rather than being lost.
+ */
+const slide = (
+  s: Session,
+  param: AudioParam,
+  from: number,
+  to: number,
+  start: number,
+  end: number,
+  exponential = false,
+) => {
+  const now = s.ctx.currentTime
+  let at = start
+  let value = from
+  if (start < now) {
+    const progress = Math.min(1, (now - start) / (end - start))
+    value = exponential
+      ? from * (to / from) ** progress
+      : from + (to - from) * progress
+    at = now
+  }
+  param.setValueAtTime(value, at)
+  if (exponential) param.exponentialRampToValueAtTime(to, end)
+  else param.linearRampToValueAtTime(to, end)
+}
+
+/** Set `param` at `start`, or straight away if that's passed. */
+const hold = (s: Session, param: AudioParam, value: number, start: number) =>
+  param.setValueAtTime(value, Math.max(start, s.ctx.currentTime))
 
 const sounds: Record<
   PacingSound,
@@ -183,26 +218,23 @@ const sounds: Record<
     o.type = "triangle"
     filter.type = "lowpass"
     filter.frequency.value = 2200
-    const begin = Math.max(s.startAt, s.ctx.currentTime)
-    o.frequency.setValueAtTime(HIGH, begin)
-    g.gain.setValueAtTime(0.0001, s.ctx.currentTime)
-    g.gain.setTargetAtTime(0.3, begin, 0.03)
+    o.frequency.value = HIGH
+    g.gain.value = 0.0001
     o.connect(filter).connect(g).connect(s.master)
     o.start()
     s.cleanup.push(() => o.stop())
+    s.end = at => g.gain.setTargetAtTime(0, at, 0.05)
     return (start, duration, phase) => {
       const end = start + duration
-      if (phase === 0) {
-        o.frequency.setValueAtTime(HIGH, start)
-        o.frequency.exponentialRampToValueAtTime(LOW, end)
-      } else if (phase === 2) {
-        o.frequency.setValueAtTime(LOW, start)
-        o.frequency.exponentialRampToValueAtTime(HIGH, end)
-      } else {
-        o.frequency.setValueAtTime(phase === 1 ? LOW : HIGH, start)
-      }
+      if (phase === 0) slide(s, o.frequency, HIGH, LOW, start, end, true)
+      else if (phase === 2) slide(s, o.frequency, LOW, HIGH, start, end, true)
+      else hold(s, o.frequency, phase === 1 ? LOW : HIGH, start)
       // Quieter during pauses, so they don't sound like a slow rep
-      g.gain.setTargetAtTime(phase % 2 ? 0.1 : 0.3, start, 0.03)
+      g.gain.setTargetAtTime(
+        phase % 2 ? 0.1 : 0.3,
+        Math.max(start, s.ctx.currentTime),
+        0.03,
+      )
       ticksFor(s, start, duration)
     }
   },
@@ -224,28 +256,22 @@ const sounds: Record<
     source.loop = true
     filter.type = "bandpass"
     filter.Q.value = 0.9
-    filter.frequency.setValueAtTime(
-      2400,
-      Math.max(s.startAt, s.ctx.currentTime),
-    )
-    g.gain.setValueAtTime(0.0001, s.ctx.currentTime)
+    filter.frequency.value = 2400
+    g.gain.value = 0.0001
     source.connect(filter).connect(g).connect(s.master)
     source.start()
     s.cleanup.push(() => source.stop())
+    s.end = at => g.gain.setTargetAtTime(0, at, 0.05)
     return (start, duration, phase) => {
       const end = start + duration
       if (phase === 2) {
-        g.gain.setValueAtTime(0.08, start)
-        g.gain.linearRampToValueAtTime(0.9, end)
-        filter.frequency.setValueAtTime(400, start)
-        filter.frequency.exponentialRampToValueAtTime(2400, end)
+        slide(s, g.gain, 0.08, 0.9, start, end)
+        slide(s, filter.frequency, 400, 2400, start, end, true)
       } else if (phase === 0) {
-        g.gain.setValueAtTime(0.9, start)
-        g.gain.linearRampToValueAtTime(0.08, end)
-        filter.frequency.setValueAtTime(2400, start)
-        filter.frequency.exponentialRampToValueAtTime(400, end)
+        slide(s, g.gain, 0.9, 0.08, start, end)
+        slide(s, filter.frequency, 2400, 400, start, end, true)
       } else {
-        g.gain.setValueAtTime(0.03, start)
+        hold(s, g.gain, 0.03, start)
       }
       ticksFor(s, start, duration)
     }
@@ -255,6 +281,7 @@ const sounds: Record<
   voice: s => (start, duration, phase) => {
     const words = ["down", "hold", "up", "hold"]
     const say = (text: string, at: number) => {
+      if (at < s.ctx.currentTime - 0.05) return
       const delay = (at - s.ctx.currentTime) * 1000 - 80
       s.timers.push(
         setTimeout(
@@ -285,6 +312,7 @@ const scheduleAhead = (s: Session) => {
     const repIndex = Math.floor(t / rep + 1e-9)
     if (s.reps !== null && repIndex >= s.reps) {
       const at = s.startAt + s.reps * rep
+      s.end(at)
       if (at > s.ctx.currentTime - 0.1) chime(s, at)
       s.scheduledUntil = Infinity
       return
@@ -292,7 +320,9 @@ const scheduleAhead = (s: Session) => {
     let phaseStart = repIndex * rep
     for (let phase = 0; phase < 4; phase++) {
       const duration = s.tempo[phase]
-      if (duration > 0 && phaseStart + 1e-9 >= t)
+      // Includes a phase already under way, e.g. if the audio was slow to
+      // start or the set is resuming, so its glide isn't skipped
+      if (duration > 0 && phaseStart + duration > t + 1e-9)
         s.segment(s.startAt + phaseStart, duration, phase)
       phaseStart += duration
     }
@@ -353,6 +383,7 @@ export const startPacing = ({
         timers: [],
         interval: setInterval(() => scheduleAhead(s), 250),
         segment: () => {},
+        end: () => {},
       }
       s.segment = sounds[s.sound](s)
       session = s

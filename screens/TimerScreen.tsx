@@ -60,16 +60,23 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
     blocks.length > 0 ? blocks[currentBlockIndex] : null
   const tempo = tempoOf(currentBlock)
 
-  const visual =
+  // Inside the pacing ring it's sized to fit; otherwise as it always was
+  const visual = (size?: number) =>
     currentBlock?.type === "timer" ? (
-      <CircularProgressBar />
+      size ? (
+        <Box w={`${size}px`}>
+          <CircularProgressBar />
+        </Box>
+      ) : (
+        <CircularProgressBar />
+      )
     ) : currentBlock?.type === "pause" ? (
       <ContinueButton
         showSideIndicators={
           currentBlock.sequence === "each side" && !!currentBlock.reps
         }
         currentSide={state.context.currentSide}
-        size={300}
+        size={size ?? 300}
       />
     ) : null
 
@@ -166,6 +173,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
             {tempo ? (
               <PacingRing
                 tempo={tempo}
+                active={isRunning}
                 countIn={
                   is("Annoucing starting in") || is("Announcing countdown")
                     ? state.context.leadSecondsRemaining
@@ -175,7 +183,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
                 {visual}
               </PacingRing>
             ) : (
-              visual
+              visual()
             )}
 
             <Heading

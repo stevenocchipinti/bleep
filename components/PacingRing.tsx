@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from "react"
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Box, Flex, Text, useTheme } from "@chakra-ui/react"
 
 import { currentPacing, formatTempo, PacingPosition } from "lib/pacing"
@@ -14,6 +14,14 @@ import type { Tempo } from "lib/types"
  */
 
 const STROKE = 3
+/** Space between the ring and what's inside it, in px. */
+const GAP = 16
+/** The largest the inside gets, to match the usual Continue button. */
+const MAX_INNER = 300
+
+// useLayoutEffect warns when rendered on the server
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect
 const RADIUS = 50 - STROKE / 2
 
 const colourFor = (theme: any, position: PacingPosition | null) => {
@@ -45,21 +53,44 @@ const describe = (
 
 interface PacingRingProps {
   tempo: Tempo
+  /** Whether the timer is running, so the ring should follow the pacing. */
+  active: boolean
   /** Seconds left counting in, or null when not counting in. */
   countIn?: number | null
-  children: ReactNode
+  /** Rendered inside the ring, given the size it has to fit in (px). */
+  children: (size: number) => ReactNode
 }
 
-const PacingRing = ({ tempo, countIn = null, children }: PacingRingProps) => {
+const PacingRing = ({
+  tempo,
+  active,
+  countIn = null,
+  children,
+}: PacingRingProps) => {
   const theme = useTheme()
   const arcs = useRef<(SVGCircleElement | null)[]>([])
   const phase = useRef<HTMLParagraphElement>(null)
   const rep = useRef<HTMLParagraphElement>(null)
+  const container = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(MAX_INNER + GAP * 2)
+
+  // Fit the ring to the screen, keeping what's inside centred within it
+  useIsomorphicLayoutEffect(() => {
+    const el = container.current
+    if (!el) return
+    const measure = () => setWidth(el.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const size = Math.min(width, MAX_INNER + GAP * 2)
+  const inner = size - GAP * 2
 
   useEffect(() => {
     let frame = 0
     const draw = () => {
-      const position = currentPacing()
+      const position = active ? currentPacing() : null
       const level = position && !position.ready ? position.level : 0
       const colour = colourFor(theme, position)
       arcs.current.forEach(arc => {
@@ -80,11 +111,11 @@ const PacingRing = ({ tempo, countIn = null, children }: PacingRingProps) => {
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [tempo, theme, countIn])
+  }, [tempo, theme, countIn, active])
 
   return (
-    <Flex direction="column" alignItems="center" gap={3}>
-      <Box position="relative" w="full" p={4}>
+    <Flex ref={container} direction="column" alignItems="center" gap={3}>
+      <Box position="relative" w={`${size}px`} h={`${size}px`} flexShrink={0}>
         <svg
           viewBox="0 0 100 100"
           aria-hidden
@@ -124,7 +155,14 @@ const PacingRing = ({ tempo, countIn = null, children }: PacingRingProps) => {
             />
           ))}
         </svg>
-        <Box position="relative">{children}</Box>
+        <Flex
+          position="absolute"
+          inset={`${GAP}px`}
+          alignItems="center"
+          justifyContent="center"
+        >
+          {children(inner)}
+        </Flex>
       </Box>
       <Box textAlign="center" minH="3.5rem" aria-live="off">
         <Text ref={phase} fontSize="2xl" fontWeight="bold" lineHeight={1.2} />
