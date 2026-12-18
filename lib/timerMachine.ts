@@ -45,6 +45,11 @@ type UpdateProgramDescriptionEvent = {
   type: "UPDATE_PROGRAM_DESCRIPTION"
   description: string
 }
+type UpdateProgramUrlEvent = {
+  type: "UPDATE_PROGRAM_URL"
+  /** An empty string removes the link. */
+  url: string
+}
 type UpdateProgramCategoryEvent = {
   type: "UPDATE_PROGRAM_CATEGORY"
   category: string
@@ -143,6 +148,7 @@ type Events =
   | MoveProgramEvent
   | RenameProgramEvent
   | UpdateProgramDescriptionEvent
+  | UpdateProgramUrlEvent
   | UpdateProgramCategoryEvent
   | DuplicateProgramEvent
   | DeleteProgramEvent
@@ -357,6 +363,11 @@ const timerMachine = createMachine(
                           UPDATE_PROGRAM_DESCRIPTION: {
                             target: "saving",
                             actions: ["updateProgramDescription"],
+                          },
+
+                          UPDATE_PROGRAM_URL: {
+                            target: "saving",
+                            actions: ["updateProgramUrl"],
                           },
 
                           UPDATE_PROGRAM_CATEGORY: {
@@ -1085,6 +1096,14 @@ const timerMachine = createMachine(
           const { program } = currentProgramFrom(context)
           if (!program) return
           program.description = description
+        },
+      ),
+
+      updateProgramUrl: immerAssign(
+        (context, { url }: UpdateProgramUrlEvent) => {
+          const { program } = currentProgramFrom(context)
+          if (!program) return
+          program.url = url || undefined
         },
       ),
 
