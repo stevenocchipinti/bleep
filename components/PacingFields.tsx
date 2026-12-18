@@ -19,10 +19,13 @@ import type { Pacing, Tempo } from "lib/types"
 
 const format = (seconds: number) => (seconds === 0.5 ? "X" : `${seconds}`)
 
+// Number keyboards on phones have no X, so - can be typed instead
+const EXPLOSIVE = /^\s*[xX-]\s*$/
+
 /** A phase length as typed: seconds, or X for explosive (half a second). */
 const parse = (text: string) => {
-  const value = text.trim().toUpperCase()
-  if (value === "X") return 0.5
+  const value = text.trim()
+  if (EXPLOSIVE.test(value)) return 0.5
   if (!/^\d+(\.\d+)?$/.test(value)) return null
   const seconds = parseFloat(value)
   return seconds <= 60 ? seconds : null
@@ -58,7 +61,9 @@ const PacingFields = ({
   const invalid = parsed.some(s => s === null)
   const empty = !invalid && repSeconds(parsed as Tempo) <= 0
 
-  const onPhaseChange = (index: number, text: string) => {
+  const onPhaseChange = (index: number, typed: string) => {
+    // Always shown as X, as it's written in tempo notation
+    const text = EXPLOSIVE.test(typed) ? "X" : typed
     const next = phases.map((p, i) => (i === index ? text : p))
     setPhases(next)
     const tempo = next.map(parse)
@@ -110,13 +115,13 @@ const PacingFields = ({
             </Grid>
             {invalid ? (
               <FormErrorMessage>
-                Use seconds (up to 60), or X for explosive
+                Use seconds (up to 60), or X (type -) for explosive
               </FormErrorMessage>
             ) : empty ? (
               <FormErrorMessage>A rep needs to take some time</FormErrorMessage>
             ) : (
               <FormHelperText>
-                Seconds for each phase, or X for explosive
+                Seconds for each phase, or X for explosive (type -)
               </FormHelperText>
             )}
           </FormControl>
