@@ -20,6 +20,8 @@ import {
 import { currentProgramFrom } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
+import PacingRing from "components/PacingRing"
+import { tempoOf, unlockAudio } from "lib/pacing"
 
 const Body = motion(Flex)
 
@@ -56,6 +58,20 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
 
   const currentBlock: Block | null =
     blocks.length > 0 ? blocks[currentBlockIndex] : null
+  const tempo = tempoOf(currentBlock)
+
+  const visual =
+    currentBlock?.type === "timer" ? (
+      <CircularProgressBar />
+    ) : currentBlock?.type === "pause" ? (
+      <ContinueButton
+        showSideIndicators={
+          currentBlock.sequence === "each side" && !!currentBlock.reps
+        }
+        currentSide={state.context.currentSide}
+        size={300}
+      />
+    ) : null
 
   return (
     <SwipeableChild
@@ -113,7 +129,11 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
             <FooterButton
               variant="ghost"
               isDisabled={!state.can({ type: "START" })}
-              onClick={() => send("START")}
+              onClick={() => {
+                // Mobile browsers only allow sound that a tap started
+                unlockAudio()
+                send("START")
+              }}
             >
               <PlayIcon maxH={7} />
             </FooterButton>
@@ -143,16 +163,19 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
       >
         {currentBlock && isValid ? (
           <>
-            {currentBlock.type === "timer" && <CircularProgressBar />}
-
-            {currentBlock.type === "pause" && (
-              <ContinueButton
-                showSideIndicators={
-                  currentBlock.sequence === "each side" && !!currentBlock.reps
+            {tempo ? (
+              <PacingRing
+                tempo={tempo}
+                countIn={
+                  is("Annoucing starting in") || is("Announcing countdown")
+                    ? state.context.leadSecondsRemaining
+                    : null
                 }
-                currentSide={state.context.currentSide}
-                size={300}
-              />
+              >
+                {visual}
+              </PacingRing>
+            ) : (
+              visual
             )}
 
             <Heading

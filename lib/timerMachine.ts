@@ -14,10 +14,12 @@ import type {
   Block,
   Program,
   Settings,
+  PacingSound,
   Completion,
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
+import { pacedSeconds, startPacing, stopPacing, tempoOf } from "./pacing"
 import {
   backUp,
   lostSome,
@@ -98,6 +100,7 @@ type PreviousEvent = { type: "PREVIOUS" }
 type AllSettingsLoadedEvent = { type: "SETTINGS_LOADED"; data: Settings }
 type SetVoiceEvent = { type: "SET_VOICE"; voiceURI: string }
 type SetSoundEnabledEvent = { type: "SET_SOUND_ENABLED"; enabled: boolean }
+type SetPacingSoundEvent = { type: "SET_PACING_SOUND"; sound: PacingSound }
 type SetBreathingHapticsEnabledEvent = {
   type: "SET_BREATHING_HAPTICS_ENABLED"
   enabled: boolean
@@ -181,6 +184,7 @@ type Events =
   | ResetAllProgramsEvent
   | SetVoiceEvent
   | SetSoundEnabledEvent
+  | SetPacingSoundEvent
   | SetBreathingHapticsEnabledEvent
   | SetVoiceRecognitionEnabledEvent
   // Voice recognition
@@ -225,6 +229,22 @@ export interface CurrentProgram {
   secondsRemaining: number
   leadSecondsRemaining: number
 }
+/**
+ * How long a block runs and counts in for. Paced pause blocks with reps run
+ * for as long as their reps take; without reps they wait for Continue.
+ */
+export const blockTimes = (block?: Block) => {
+  if (block?.type === "timer")
+    return { seconds: block.seconds, leadSeconds: block.leadSeconds }
+  const tempo = tempoOf(block)
+  if (block?.type === "pause" && tempo)
+    return {
+      seconds: block.reps ? pacedSeconds(tempo, block.reps) : 0,
+      leadSeconds: block.pacing?.leadSeconds ?? 0,
+    }
+  return { seconds: 0, leadSeconds: 0 }
+}
+
 export const currentProgramFrom = (context: Context): CurrentProgram => {
   const {
     allPrograms,
@@ -285,6 +305,7 @@ const timerMachine = createMachine(
         soundEnabled: true,
         voiceRecognitionEnabled: null,
         breathingHapticsEnabled: true,
+        pacingSound: "glide",
       },
       // Timer
       selectedProgramId: null,
@@ -466,7 +487,49 @@ const timerMachine = createMachine(
                           actions: "nextBlock",
                         },
 
-                        exit: "stopTalking",
+                        entry: "startPacing",
+                        exit: ["stopTalking", "stopPacing"],
+                      },
+
+                      "Pacing reps": {
+                        invoke: {
+                          src: "startTimer",
+                        },
+
+                        on: {
+                          TICK: {
+                            target: "Pacing reps",
+                            internal: true,
+                            actions: "decrementTimer",
+                          },
+                          CONTINUE: [
+                            {
+                              target: "Announcing block",
+                              cond: "shouldSwitchSides",
+                              actions: "switchSides",
+                            },
+                            {
+                              target: "Announcing block",
+                              actions: ["resetRepCounter", "nextBlock"],
+                            },
+                          ],
+                        },
+
+                        always: [
+                          {
+                            target: "Announcing block",
+                            cond: "pacedRepsFinishedOnFirstSide",
+                            actions: "switchSides",
+                          },
+                          {
+                            target: "Announcing block",
+                            cond: "pacedRepsFinished",
+                            actions: ["resetRepCounter", "nextBlock"],
+                          },
+                        ],
+
+                        entry: ["startPacing", "startListening"],
+                        exit: ["stopPacing", "stopListening"],
                       },
 
                       "Announcing block": {
@@ -477,6 +540,14 @@ const timerMachine = createMachine(
                             {
                               target: "Annoucing starting in",
                               cond: "isTimerBlockWithLeadIn",
+                            },
+                            {
+                              target: "Annoucing starting in",
+                              cond: "isPacedPauseWithLeadIn",
+                            },
+                            {
+                              target: "Pacing reps",
+                              cond: "isPacedPauseWithReps",
                             },
                             {
                               target: "Awaiting continue",
@@ -518,10 +589,20 @@ const timerMachine = createMachine(
 
                         entry: "announceCountdown",
 
-                        always: {
-                          target: "counting down",
-                          cond: "leadCountdownFinished",
-                        },
+                        always: [
+                          {
+                            target: "counting down",
+                            cond: "timerLeadCountdownFinished",
+                          },
+                          {
+                            target: "Pacing reps",
+                            cond: "pacedRepsLeadCountdownFinished",
+                          },
+                          {
+                            target: "Awaiting continue",
+                            cond: "leadCountdownFinished",
+                          },
+                        ],
                       },
 
                       "Awaiting continue": {
@@ -539,8 +620,8 @@ const timerMachine = createMachine(
                           ],
                         },
 
-                        entry: "startListening",
-                        exit: "stopListening",
+                        entry: ["startListening", "startPacing"],
+                        exit: ["stopListening", "stopPacing"],
                       },
 
                       "Announcing message": {
@@ -669,6 +750,11 @@ const timerMachine = createMachine(
               SET_SOUND_ENABLED: {
                 target: "saving settings",
                 actions: "setSoundEnabled",
+              },
+
+              SET_PACING_SOUND: {
+                target: "saving settings",
+                actions: "setPacingSound",
               },
 
               SET_BREATHING_HAPTICS_ENABLED: {
@@ -877,6 +963,51 @@ const timerMachine = createMachine(
       },
       leadCountdownFinished: context =>
         currentProgramFrom(context).leadSecondsRemaining <= 0,
+      timerLeadCountdownFinished: context => {
+        const { currentBlock, leadSecondsRemaining } =
+          currentProgramFrom(context)
+        return currentBlock?.type === "timer" && leadSecondsRemaining <= 0
+      },
+      pacedRepsLeadCountdownFinished: context => {
+        const { currentBlock, leadSecondsRemaining } =
+          currentProgramFrom(context)
+        return (
+          leadSecondsRemaining <= 0 &&
+          currentBlock?.type === "pause" &&
+          !!currentBlock.reps &&
+          !!tempoOf(currentBlock)
+        )
+      },
+      // Only counts in when starting the block, not when resuming it
+      isPacedPauseWithLeadIn: context => {
+        const { currentBlock, leadSecondsRemaining } =
+          currentProgramFrom(context)
+        return (
+          currentBlock?.type === "pause" &&
+          !!tempoOf(currentBlock) &&
+          leadSecondsRemaining > 0
+        )
+      },
+      isPacedPauseWithReps: context => {
+        const { currentBlock } = currentProgramFrom(context)
+        return (
+          currentBlock?.type === "pause" &&
+          !!currentBlock.reps &&
+          !!tempoOf(currentBlock)
+        )
+      },
+      pacedRepsFinished: context =>
+        currentProgramFrom(context).secondsRemaining <= 0,
+      pacedRepsFinishedOnFirstSide: context => {
+        if (currentProgramFrom(context).secondsRemaining > 0) return false
+        const { currentBlock } = currentProgramFrom(context)
+        return (
+          currentBlock?.type === "pause" &&
+          currentBlock.sequence === "each side" &&
+          !!currentBlock.reps &&
+          (context.currentSide === "left" || context.currentSide === null)
+        )
+      },
       isTimerBlockWithLeadIn: context => {
         const { program, currentBlock } = currentProgramFrom(context)
         return (
@@ -967,13 +1098,11 @@ const timerMachine = createMachine(
         },
         leadSecondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
-          const block = blocks[currentBlockIndex + 1]
-          return block?.type === "timer" ? block.leadSeconds : 0
+          return blockTimes(blocks[currentBlockIndex + 1]).leadSeconds
         },
         secondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
-          const block = blocks[currentBlockIndex + 1]
-          return block?.type === "timer" ? block.seconds : 0
+          return blockTimes(blocks[currentBlockIndex + 1]).seconds
         },
       }),
       previousBlock: assign({
@@ -993,13 +1122,11 @@ const timerMachine = createMachine(
         },
         leadSecondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
-          const block = blocks[currentBlockIndex - 1]
-          return block?.type === "timer" ? block.leadSeconds : 0
+          return blockTimes(blocks[currentBlockIndex - 1]).leadSeconds
         },
         secondsRemaining: context => {
           const { blocks, currentBlockIndex } = currentProgramFrom(context)
-          const block = blocks[currentBlockIndex - 1]
-          return block?.type === "timer" ? block.seconds : 0
+          return blockTimes(blocks[currentBlockIndex - 1]).seconds
         },
       }),
       resetTimer: assign({
@@ -1017,19 +1144,18 @@ const timerMachine = createMachine(
           }
           return null
         },
-        leadSecondsRemaining: context => {
-          const { blocks } = currentProgramFrom(context)
-          const block = blocks[0]
-          return block?.type === "timer" ? block.leadSeconds : 0
-        },
-        secondsRemaining: context => {
-          const { blocks } = currentProgramFrom(context)
-          const block = blocks[0]
-          return block?.type === "timer" ? block.seconds : 0
-        },
+        leadSecondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).blocks[0]).leadSeconds,
+        secondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).blocks[0]).seconds,
       }),
       switchSides: assign({
         currentSide: () => "right" as const,
+        // A paced block runs (and counts in) again for the second side
+        leadSecondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).currentBlock).leadSeconds,
+        secondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).currentBlock).seconds,
       }),
       resetRepCounter: assign({
         currentSide: context => {
@@ -1049,6 +1175,27 @@ const timerMachine = createMachine(
       stopTalking: () => {
         speechSynthesis.cancel()
       },
+      startPacing: context => {
+        const { currentBlock, secondsRemaining } = currentProgramFrom(context)
+        const tempo = tempoOf(currentBlock)
+        if (!tempo) return
+        const reps =
+          currentBlock.type === "pause" && currentBlock.reps
+            ? currentBlock.reps
+            : null
+        startPacing({
+          tempo,
+          reps,
+          sound: context.settings.pacingSound,
+          muted: !context.settings.soundEnabled,
+          // Resuming part way through carries on from the same point
+          offset: Math.max(
+            0,
+            blockTimes(currentBlock).seconds - secondsRemaining,
+          ),
+        })
+      },
+      stopPacing: () => stopPacing(),
       startListening: raise("START_LISTENING"),
       stopListening: raise("STOP_LISTENING"),
       denyListening: raise({
@@ -1201,6 +1348,9 @@ const timerMachine = createMachine(
       }),
       setSoundEnabled: immerAssign((context, event: SetSoundEnabledEvent) => {
         context.settings.soundEnabled = event.enabled
+      }),
+      setPacingSound: immerAssign((context, event: SetPacingSoundEvent) => {
+        context.settings.pacingSound = event.sound
       }),
       setBreathingHapticsEnabled: immerAssign(
         (context, event: SetBreathingHapticsEnabledEvent) => {

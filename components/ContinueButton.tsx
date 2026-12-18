@@ -25,7 +25,7 @@ const ContinueButton = ({
   const sequenceStarted = currentSide !== null
 
   // Whether we're waiting for user input (after announcement)
-  const awaitingInput = is("Awaiting continue")
+  const awaitingInput = is("Awaiting continue") || is("Pacing reps")
 
   // Determine the state for each side indicator
   const getIndicatorState = (

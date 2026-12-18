@@ -16,11 +16,35 @@ const commonBlockProperties = {
   notes: z.string().optional(),
 }
 
+const tempoPhase = z.number().min(0).max(60)
+
+/**
+ * Rep tempo in seconds per phase: lower, pause, lift, pause (strength
+ * training's tempo notation, e.g. 3-1-1-0).
+ */
+export const TempoSchema = z.tuple([
+  tempoPhase,
+  tempoPhase,
+  tempoPhase,
+  tempoPhase,
+])
+
+export const PacingSchema = z.object({
+  enabled: z.boolean().default(false),
+  tempo: TempoSchema.default([3, 1, 1, 0]),
+  /** Get-ready time before a paced pause block's first rep. */
+  leadSeconds: z.number().int().nonnegative().default(3),
+})
+
+// Optional, and a bad value is dropped rather than rejecting the block
+const optionalPacing = PacingSchema.optional().catch(undefined)
+
 export const TimerBlockSchema = z.object({
   ...commonBlockProperties,
   type: z.literal("timer"),
   seconds: z.number().positive().min(1),
   leadSeconds: z.number().nonnegative().default(3),
+  pacing: optionalPacing,
 })
 
 export const PauseBlockSchema = z.object({
@@ -28,6 +52,7 @@ export const PauseBlockSchema = z.object({
   type: z.literal("pause"),
   reps: z.number().positive().optional(),
   sequence: z.enum(["once", "each side"]).default("once").optional(),
+  pacing: optionalPacing,
 })
 
 export const MessageBlockSchema = z.object({
@@ -67,6 +92,7 @@ export const SettingsSchema = z.object({
   soundEnabled: z.boolean().default(true),
   voiceRecognitionEnabled: z.boolean().nullable().default(null),
   breathingHapticsEnabled: z.boolean().default(true),
+  pacingSound: z.enum(["glide", "whoosh", "voice"]).default("glide"),
 })
 
 export const CompletionSchema = z.object({
@@ -87,5 +113,8 @@ export type Block = z.infer<typeof BlockSchema>
 export type Program = z.infer<typeof ProgramSchema>
 export type AllPrograms = z.infer<typeof AllProgramsSchema>
 export type Settings = z.infer<typeof SettingsSchema>
+export type Tempo = z.infer<typeof TempoSchema>
+export type Pacing = z.infer<typeof PacingSchema>
+export type PacingSound = Settings["pacingSound"]
 export type Completion = z.infer<typeof CompletionSchema>
 export type AllCompletions = z.infer<typeof AllCompletionsSchema>

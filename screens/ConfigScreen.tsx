@@ -54,6 +54,7 @@ import {
   PauseBlockSchema,
   MessageBlockSchema,
   ProgramSchema,
+  Pacing,
 } from "lib/types"
 import { DragEndEvent } from "@dnd-kit/core"
 import lzString from "lz-string"
@@ -67,6 +68,7 @@ import NotesModal from "@/components/NotesModal"
 import CardButton from "@/components/CardButton"
 import CategoryButton from "@/components/CategoryButton"
 import ProgramLink from "@/components/ProgramLink"
+import PacingFields from "@/components/PacingFields"
 import { ChipTab } from "@/components/Chip"
 import { DurationInput } from "@/components/DurationInput"
 import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
@@ -759,6 +761,15 @@ const ConfigScreen = ({
                   })
               }
 
+              const onPacingChange = (pacing: Pacing) => {
+                if (block.type === "timer" || block.type === "pause")
+                  debouncedSend({
+                    type: "UPDATE_BLOCK",
+                    index,
+                    block: { ...block, pacing },
+                  })
+              }
+
               const onMessageChange = (
                 e: React.ChangeEvent<HTMLTextAreaElement>,
               ) => {
@@ -872,6 +883,13 @@ const ConfigScreen = ({
                             </FormErrorMessage>
                           </FormControl>
                         </Grid>
+                        <PacingFields
+                          pacing={
+                            block.type === "timer" ? block.pacing : undefined
+                          }
+                          isDisabled={block.disabled}
+                          onChange={onPacingChange}
+                        />
                       </FlexTabPanel>
 
                       <FlexTabPanel>
@@ -930,6 +948,14 @@ const ConfigScreen = ({
                             />
                           </FormControl>
                         </Grid>
+                        <PacingFields
+                          pacing={
+                            block.type === "pause" ? block.pacing : undefined
+                          }
+                          showLeadTime
+                          isDisabled={block.disabled}
+                          onChange={onPacingChange}
+                        />
                       </FlexTabPanel>
 
                       <FlexTabPanel>
