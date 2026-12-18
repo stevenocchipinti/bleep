@@ -196,9 +196,7 @@ const ConfigScreen = ({
 
   // Delete modal
   type ThingToDelete =
-    | { type: "block"; index: number }
-    | { type: "program" }
-    | null
+    { type: "block"; index: number } | { type: "program" } | null
   const [thingToDelete, setThingToDelete] = useState<ThingToDelete>(null)
   const deleteCancelRef = React.useRef<any>()
 
@@ -702,7 +700,7 @@ const ConfigScreen = ({
                   block.type === "timer" &&
                   newLeadSeconds !== block.leadSeconds
                 )
-                  send({
+                  debouncedSend({
                     type: "UPDATE_BLOCK",
                     index,
                     block: {
@@ -715,7 +713,7 @@ const ConfigScreen = ({
 
               const onSecondsChange = (newSeconds: number) => {
                 if (block.type === "timer" && newSeconds !== block.seconds)
-                  send({
+                  debouncedSend({
                     type: "UPDATE_BLOCK",
                     index,
                     block: {

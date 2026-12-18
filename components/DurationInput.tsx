@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import {
   Flex,
   Text,
@@ -8,12 +8,10 @@ import {
   Box,
 } from "@chakra-ui/react"
 
-// BUG: This component has an input delay and cannot be typed into quickly!
-// The input is not currently debounced but probably needs to be.
-// This is a controlled component and the state updates are delayed by the
-// validation, writing to local storage and/or transitioning the state machine.
-// See commit f7728ee for how this was fixed for the other components, this one
-// was just a bit trickier.
+// The fields show local state rather than `totalSeconds`, so typing is never
+// held up (or dropped) by the parent's round trip through the state machine.
+// `totalSeconds` is only synced in while the fields aren't focused, and on
+// blur any difference is sent again so the parent ends up with what was typed.
 
 export interface DurationInputProps {
   totalSeconds: number
@@ -27,17 +25,39 @@ export const DurationInput = ({
   const minutesFrom = (totalSeconds: number) =>
     Math.floor(totalSeconds / 60) || 0
 
-  const [seconds, setSeconds] = useState(secondsFrom(totalSeconds))
-  const [minutes, setMinutes] = useState(minutesFrom(totalSeconds))
+  const [minutes, setMinutes] = useState(`${minutesFrom(totalSeconds)}`)
+  const [seconds, setSeconds] = useState(`${secondsFrom(totalSeconds)}`)
+  const isFocused = useRef(false)
 
-  const validSeconds = (s?: number) =>
-    typeof s === "number" && s >= 0 && s <= 59
-  const validMinutes = (m?: number) => typeof m === "number" && m >= 0
+  const totalFrom = (m: string, s: string) => {
+    const mins = parseInt(m) || 0
+    const secs = parseInt(s) || 0
+    return mins >= 0 && secs >= 0 && secs <= 59 ? mins * 60 + secs : null
+  }
 
-  const onChangeSeconds = (newValues: { m?: number; s?: number }) => {
-    const m = validMinutes(newValues?.m) ? newValues?.m || 0 : minutes
-    const s = validMinutes(newValues?.s) ? newValues?.s || 0 : seconds
-    if (validMinutes(m) && validSeconds(s)) onChange?.(m * 60 + s)
+  // Follow changes made elsewhere, but never while typing
+  useEffect(() => {
+    if (isFocused.current) return
+    if (totalFrom(minutes, seconds) === totalSeconds) return
+    setMinutes(`${minutesFrom(totalSeconds)}`)
+    setSeconds(`${secondsFrom(totalSeconds)}`)
+    // Only when the value from outside changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalSeconds])
+
+  const update = (m: string, s: string) => {
+    setMinutes(m)
+    setSeconds(s)
+    const total = totalFrom(m, s)
+    if (total !== null) onChange?.(total)
+  }
+
+  const onBlur = (e: React.FocusEvent) => {
+    // Still within the other field
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+    isFocused.current = false
+    const total = totalFrom(minutes, seconds)
+    if (total !== null && total !== totalSeconds) onChange?.(total)
   }
 
   return (
@@ -49,6 +69,8 @@ export const DurationInput = ({
       borderColor="transparent"
       borderRadius="md"
       transition="var(--chakra-transition-duration-normal)"
+      onFocus={() => (isFocused.current = true)}
+      onBlur={onBlur}
       _focusWithin={{
         bg: "transparent",
         border: "2px solid",
@@ -64,12 +86,8 @@ export const DurationInput = ({
         min={0}
         placeholder="Minutes"
         variant="unstyled"
-        onChange={valueString => {
-          const m = parseInt(valueString) || 0
-          setMinutes(m)
-          onChangeSeconds({ m })
-        }}
-        value={minutesFrom(totalSeconds)}
+        onChange={valueString => update(valueString, seconds)}
+        value={minutes}
       >
         <NumberInputField
           height="40px"
@@ -92,12 +110,8 @@ export const DurationInput = ({
         min={0}
         placeholder="Seconds"
         variant="unstyled"
-        onChange={valueString => {
-          const s = parseInt(valueString) || 0
-          setSeconds(s)
-          onChangeSeconds({ s })
-        }}
-        value={secondsFrom(totalSeconds)}
+        onChange={valueString => update(minutes, valueString)}
+        value={seconds}
       >
         <NumberInputField
           height="40px"
