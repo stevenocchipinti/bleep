@@ -3,7 +3,8 @@ import { Flex, Heading, Text } from "@chakra-ui/react"
 import lzString from "lz-string"
 import localforage from "localforage"
 import { produce } from "immer"
-import { ProgramSchema, AllProgramsSchema } from "lib/types"
+import { ProgramSchema } from "lib/types"
+import { backUp, lostSome, readPrograms } from "lib/savedData"
 import Logo from "@/components/Logo"
 
 const Import = () => {
@@ -19,10 +20,15 @@ const Import = () => {
         delete decoded.id
         const newProgram = ProgramSchema.parse(decoded)
 
-        localforage.getItem("allPrograms").then(programs => {
-          const newPrograms = produce(
-            AllProgramsSchema.parse(programs),
-            draft => {
+        localforage
+          .getItem("allPrograms")
+          .then(async programs => {
+            // A saved program needing fixing mustn't stop the import, or be lost
+            const saved = programs ? readPrograms(programs) : []
+            if (programs && lostSome(programs, saved))
+              await backUp("allPrograms", programs)
+            if (!saved) throw new Error("Saved programs couldn't be read")
+            const newPrograms = produce(saved, draft => {
               if (Object.values(draft).find(p => p.name === newProgram.name)) {
                 draft.push({
                   ...newProgram,
@@ -31,13 +37,15 @@ const Import = () => {
               } else {
                 draft.push(newProgram)
               }
-            },
-          )
+            })
 
-          localforage.setItem("allPrograms", newPrograms).then(() => {
-            window.location.replace("/")
+            return localforage.setItem("allPrograms", newPrograms)
           })
-        })
+          .then(() => window.location.replace("/"))
+          .catch(() => {
+            setError(true)
+            console.error("Couldn't add the program to the saved ones")
+          })
       } catch {
         setError(true)
         console.error("Invalid data")

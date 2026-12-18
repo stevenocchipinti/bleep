@@ -8,7 +8,6 @@ import {
   BlockSchema,
   ProgramSchema,
   SettingsSchema,
-  AllCompletionsSchema,
   CompletionSchema,
 } from "./types"
 import type {
@@ -19,6 +18,13 @@ import type {
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
+import {
+  backUp,
+  lostSome,
+  readCompletions,
+  readPrograms,
+  readSettings,
+} from "./savedData"
 
 declare global {
   interface Window {
@@ -1088,12 +1094,16 @@ const timerMachine = createMachine(
       duplicateProgram: immerAssign(context => {
         const { program } = currentProgramFrom(context)
         if (!program) return
-        const newProgram = ProgramSchema.parse({
-          ...program,
-          id: undefined,
-          name: `Copy of ${program.name}`,
-          blocks: [...program.blocks.map(b => ({ ...b, id: undefined }))],
-        })
+        // Copies programs that still need fixing too, rather than throwing
+        const [newProgram] = readPrograms([
+          {
+            ...program,
+            id: undefined,
+            name: `Copy of ${program.name}`,
+            blocks: [...program.blocks.map(b => ({ ...b, id: undefined }))],
+          },
+        ]) ?? [program]
+        if (!newProgram) return
         context.allPrograms.push(newProgram)
         context.selectedProgramId = newProgram.id
       }),
@@ -1290,9 +1300,13 @@ const timerMachine = createMachine(
     services: {
       // Data
       loadData: () =>
-        localforage.getItem("allPrograms").then(data => {
-          if (data) return AllProgramsSchema.parse(data)
-          else throw "No data found"
+        localforage.getItem("allPrograms").then(async data => {
+          if (!data) throw "No data found"
+          // Programs that don't validate are kept, to be fixed in the editor
+          const programs = readPrograms(data)
+          if (lostSome(data, programs)) await backUp("allPrograms", data)
+          if (!programs) throw "Saved programs couldn't be read"
+          return programs
         }),
       saveDefaultData: () => {
         console.log("Loading default data")
@@ -1304,7 +1318,7 @@ const timerMachine = createMachine(
       // Settings
       loadSettings: () =>
         localforage.getItem("settings").then(data => {
-          if (data) return SettingsSchema.parse(data)
+          if (data) return readSettings(data)
           else throw "No data found"
         }),
       saveDefaultSettings: () =>
@@ -1404,18 +1418,16 @@ const timerMachine = createMachine(
 
       // Completions
       loadCompletions: () =>
-        localforage.getItem("completions").then(data => {
+        localforage.getItem("completions").then(async data => {
           if (!data) return []
-          const migrated = migrateCompletions(data as unknown[])
-          const result = AllCompletionsSchema.safeParse(migrated)
-          if (!result.success) {
-            console.warn(
-              "Failed to parse completions after migration, resetting",
-              result.error,
-            )
-            return []
+          const migrated = Array.isArray(data) ? migrateCompletions(data) : data
+          // Only completions that can't be read are left out, never the lot
+          const completions = readCompletions(migrated)
+          if (lostSome(migrated, completions)) {
+            console.warn("Some saved completions couldn't be read")
+            await backUp("completions", data)
           }
-          return result.data
+          return completions
         }),
 
       saveCompletions: ({ completions }) =>
