@@ -1,8 +1,13 @@
-import { createMachine, assign } from "xstate"
+import { actions, createMachine, assign } from "xstate"
 
 import { defaultPatternId, patternById } from "./breathingPatterns"
+import { generateId } from "./types"
+
+const { choose } = actions
 
 export interface BreathingContext {
+  /** Identifies the session so its record can be updated as it goes. */
+  sessionId: string
   patternId: string
   /** Session length in seconds, or null for an open-ended session. */
   targetSeconds: number | null
@@ -18,6 +23,8 @@ export type TickEvent = { type: "TICK" }
 export type PauseEvent = { type: "PAUSE" }
 export type ResumeEvent = { type: "RESUME" }
 export type StopEvent = { type: "STOP" }
+export type FinishEvent = { type: "FINISH" }
+export type KeepGoingEvent = { type: "KEEP_GOING" }
 export type SetTargetEvent = {
   type: "SET_TARGET"
   targetSeconds: number | null
@@ -30,6 +37,8 @@ export type BreathingEvent =
   | PauseEvent
   | ResumeEvent
   | StopEvent
+  | FinishEvent
+  | KeepGoingEvent
   | SetTargetEvent
   | SetPatternEvent
 
@@ -55,6 +64,7 @@ const durationFor = (patternId: string, phaseIndex: number) => {
 const initialContext = (patternId = defaultPatternId): BreathingContext => {
   const total = durationFor(patternId, 0)
   return {
+    sessionId: generateId(6),
     patternId,
     targetSeconds: null,
     phaseIndex: 0,
@@ -83,12 +93,6 @@ const breathingMachine = createMachine<BreathingContext, BreathingEvent>(
 
       running: {
         invoke: { src: "ticker" },
-        on: {
-          TICK: { internal: true, actions: "tick" },
-          PAUSE: "paused",
-          STOP: { target: "idle", actions: ["sessionEnded", "resetSession"] },
-          SET_TARGET: { actions: "setTarget" },
-        },
         always: [
           {
             target: "complete",
@@ -96,15 +100,30 @@ const breathingMachine = createMachine<BreathingContext, BreathingEvent>(
           },
           {
             cond: "phaseFinished",
-            actions: "advancePhase",
+            actions: [
+              "advancePhase",
+              // Record progress after every breath, so a session that's never
+              // explicitly ended (e.g. the app is closed) isn't lost
+              choose([
+                { cond: "cycleCompleted", actions: "sessionProgressed" },
+              ]),
+            ],
           },
         ],
+        on: {
+          TICK: { internal: true, actions: "tick" },
+          PAUSE: "paused",
+          FINISH: { target: "complete", cond: "recordable" },
+          STOP: { target: "idle", actions: ["sessionEnded", "resetSession"] },
+          SET_TARGET: { actions: "setTarget" },
+        },
       },
 
       paused: {
         on: {
           RESUME: "running",
           START: "running",
+          FINISH: { target: "complete", cond: "recordable" },
           STOP: { target: "idle", actions: ["sessionEnded", "resetSession"] },
           SET_TARGET: { actions: "setTarget" },
         },
@@ -114,6 +133,9 @@ const breathingMachine = createMachine<BreathingContext, BreathingEvent>(
         entry: "sessionEnded",
         on: {
           START: { target: "running", actions: "resetSession" },
+          // Carry on past the target as an open-ended session, updating the
+          // same record when it ends
+          KEEP_GOING: { target: "running", actions: "clearTarget" },
           STOP: { target: "idle", actions: "resetSession" },
           SET_PATTERN: { actions: "setPattern" },
           SET_TARGET: { actions: "setTarget" },
@@ -126,13 +148,18 @@ const breathingMachine = createMachine<BreathingContext, BreathingEvent>(
       targetReached: ({ targetSeconds, elapsedSeconds }) =>
         targetSeconds !== null && elapsedSeconds >= targetSeconds,
       phaseFinished: ({ phaseSecondsRemaining }) => phaseSecondsRemaining <= 0,
+      cycleCompleted: ({ phaseIndex }) => phaseIndex === 0,
+      recordable: context => isRecordableSession(context),
     },
     actions: {
       /** Override with `useMachine(..., { actions })` to record sessions. */
       sessionEnded: () => {},
+      /** Fired after each full breath. Override to keep the record current. */
+      sessionProgressed: () => {},
 
       resetSession: assign(context => ({
         ...context,
+        sessionId: generateId(6),
         phaseIndex: 0,
         phaseTotalSeconds: durationFor(context.patternId, 0),
         phaseSecondsRemaining: durationFor(context.patternId, 0),
@@ -177,6 +204,8 @@ const breathingMachine = createMachine<BreathingContext, BreathingEvent>(
         ...context,
         targetSeconds: event.targetSeconds,
       })),
+
+      clearTarget: assign(context => ({ ...context, targetSeconds: null })),
     },
 
     services: {

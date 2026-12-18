@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-const generateId = (length: number) => {
+export const generateId = (length: number) => {
   const characters =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
   return Array.from({ length })
