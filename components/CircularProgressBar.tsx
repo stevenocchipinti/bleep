@@ -113,7 +113,17 @@ const TrailCover = ({ half }: { half: (typeof HALVES)[number] }) => {
   )
 
   return (
-    <div style={{ position: "absolute", inset: 0, clipPath: half.clipPath }}>
+    // clip-path only clips painting, so without overflow: hidden the rotated
+    // cover's corners still widen the scrollable area and cause a horizontal
+    // scrollbar part way through the timer
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        clipPath: half.clipPath,
+        overflow: "hidden",
+      }}
+    >
       <div
         ref={ref}
         style={{
