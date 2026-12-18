@@ -42,10 +42,17 @@ export const BlockSchema = z.discriminatedUnion("type", [
   MessageBlockSchema,
 ])
 
+export const ProgramUrlSchema = z
+  .string()
+  .url()
+  .refine(url => /^https?:\/\//i.test(url), "Must be a web link")
+
 export const ProgramSchema = z.object({
   id: z.string().default(() => generateId(6)),
   name: z.string().nonempty(),
   description: z.string().default(""),
+  /** A link to follow along with, e.g. a workout video. */
+  url: ProgramUrlSchema.optional().catch(undefined),
   category: z.string().optional(),
   blocks: z
     .array(BlockSchema)

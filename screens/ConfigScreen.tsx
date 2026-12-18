@@ -66,6 +66,7 @@ import NotesModal from "@/components/NotesModal"
 
 import CardButton from "@/components/CardButton"
 import CategoryButton from "@/components/CategoryButton"
+import ProgramLink from "@/components/ProgramLink"
 import { ChipTab } from "@/components/Chip"
 import { DurationInput } from "@/components/DurationInput"
 import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
@@ -629,6 +630,10 @@ const ConfigScreen = ({
               }
             />
           </Editable>
+          <ProgramLink
+            url={program.url}
+            onChange={url => send({ type: "UPDATE_PROGRAM_URL", url })}
+          />
         </Box>
         <Flex direction="column" gap={4} p={4} pb={0}>
           <CategoryButton
