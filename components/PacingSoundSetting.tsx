@@ -9,13 +9,8 @@ import {
 } from "@chakra-ui/react"
 
 import { PlayIcon, StopIcon } from "components/icons"
-import {
-  currentPacing,
-  startPacing,
-  stopPacing,
-  unlockAudio,
-  PhaseKind,
-} from "lib/pacing"
+import { currentPacing, startPacing, stopPacing, PhaseKind } from "lib/pacing"
+import { unlockAudio } from "lib/audio"
 import type { PacingSound, Tempo } from "lib/types"
 
 // Long enough phases to hear how each one sounds

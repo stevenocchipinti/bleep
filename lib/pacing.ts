@@ -1,3 +1,4 @@
+import { audioContext } from "./audio"
 import type { Block, PacingSound, Tempo } from "./types"
 
 /*
@@ -98,23 +99,6 @@ export const pacingPosition = (
 }
 
 // ---- Audio ----
-
-let ctx: AudioContext | null = null
-
-const audioContext = () => {
-  if (typeof window === "undefined") return null
-  const Ctor = window.AudioContext || (window as any).webkitAudioContext
-  if (!Ctor) return null
-  ctx ??= new Ctor()
-  return ctx
-}
-
-/** Call from a tap, so mobile browsers let pacing play sound later on. */
-export const unlockAudio = () => {
-  try {
-    audioContext()?.resume()
-  } catch {}
-}
 
 interface Session {
   ctx: AudioContext

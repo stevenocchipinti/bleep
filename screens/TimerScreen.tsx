@@ -21,7 +21,8 @@ import { currentProgramFrom, isEachSide } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
 import PacingRing from "components/PacingRing"
-import { tempoOf, unlockAudio } from "lib/pacing"
+import { tempoOf } from "lib/pacing"
+import { unlockAudio } from "lib/audio"
 
 const Body = motion(Flex)
 
