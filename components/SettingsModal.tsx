@@ -35,7 +35,12 @@ import {
   Divider,
 } from "@chakra-ui/react"
 import { useVoices } from "lib/audio"
-import { AllPrograms, AllProgramsSchema, AllCompletions, AllCompletionsSchema } from "lib/types"
+import {
+  AllPrograms,
+  AllProgramsSchema,
+  AllCompletions,
+  AllCompletionsSchema,
+} from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
 import { useEffect, useRef, useState } from "react"
 
@@ -63,26 +68,26 @@ const SettingsModal = ({ isOpen, onClose, ...props }: SettingsModalProps) => {
     // invalid
   }
 
-   let allCompletions: AllCompletions = []
-   let isCompletionDataValid = false
+  let allCompletions: AllCompletions = []
+  let isCompletionDataValid = false
 
-   try {
-     const parsed = AllCompletionsSchema.safeParse(JSON.parse(completionData))
-     if (parsed.success) {
-       allCompletions = parsed.data
-       isCompletionDataValid = true
-     }
-   } catch (e) {
-     // invalid
-   }
+  try {
+    const parsed = AllCompletionsSchema.safeParse(JSON.parse(completionData))
+    if (parsed.success) {
+      allCompletions = parsed.data
+      isCompletionDataValid = true
+    }
+  } catch (e) {
+    // invalid
+  }
 
-   useEffect(() => {
-     setData(JSON.stringify(state.context.allPrograms))
-   }, [state.context.allPrograms, isOpen])
+  useEffect(() => {
+    setData(JSON.stringify(state.context.allPrograms))
+  }, [state.context.allPrograms, isOpen])
 
-   useEffect(() => {
-     setCompletionData(JSON.stringify(state.context.completions))
-   }, [state.context.completions, isOpen])
+  useEffect(() => {
+    setCompletionData(JSON.stringify(state.context.completions))
+  }, [state.context.completions, isOpen])
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} {...props}>
@@ -196,73 +201,78 @@ const SettingsModal = ({ isOpen, onClose, ...props }: SettingsModalProps) => {
                   </FormControl>
                 </VStack>
               </TabPanel>
-               <TabPanel>
-                 <VStack mt={4} spacing={8}>
-                   {/* Program Data Section */}
-                   <VStack spacing={4} w="full" align="start">
-                     <Text fontWeight="bold">Program Data</Text>
-                     <FormControl isInvalid={!isValid} w="full">
-                       <FormLabel>Programs</FormLabel>
-                       <Textarea
-                         value={data}
-                         onChange={e => setData(e.target.value)}
-                         fontFamily="monospace"
-                         fontSize="sm"
-                         rows={6}
-                       />
-                       <FormErrorMessage>Invalid program data</FormErrorMessage>
-                       <Button
-                         mt={4}
-                         w="full"
-                         isDisabled={!isValid}
-                         onClick={() => {
-                           send({ type: "SET_ALL_PROGRAMS", allPrograms })
-                         }}
-                       >
-                         Import programs
-                       </Button>
-                     </FormControl>
+              <TabPanel>
+                <VStack mt={4} spacing={8}>
+                  {/* Program Data Section */}
+                  <VStack spacing={4} w="full" align="start">
+                    <Text fontWeight="bold">Program Data</Text>
+                    <FormControl isInvalid={!isValid} w="full">
+                      <FormLabel>Programs</FormLabel>
+                      <Textarea
+                        value={data}
+                        onChange={e => setData(e.target.value)}
+                        fontFamily="monospace"
+                        fontSize="sm"
+                        rows={6}
+                      />
+                      <FormErrorMessage>Invalid program data</FormErrorMessage>
+                      <Button
+                        mt={4}
+                        w="full"
+                        isDisabled={!isValid}
+                        onClick={() => {
+                          send({ type: "SET_ALL_PROGRAMS", allPrograms })
+                        }}
+                      >
+                        Import programs
+                      </Button>
+                    </FormControl>
 
-                     <Button
-                       colorScheme="red"
-                       leftIcon={<DeleteIcon />}
-                       w="full"
-                       onClick={() => setConfirmDelete(true)}
-                     >
-                       Restore default data
-                     </Button>
-                   </VStack>
+                    <Button
+                      colorScheme="red"
+                      leftIcon={<DeleteIcon />}
+                      w="full"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      Restore default data
+                    </Button>
+                  </VStack>
 
-                   {/* Divider */}
-                   <Divider />
+                  {/* Divider */}
+                  <Divider />
 
-                   {/* Completion History Data Section */}
-                   <VStack spacing={4} w="full" align="start">
-                     <Text fontWeight="bold">Completion History Data</Text>
-                     <FormControl isInvalid={!isCompletionDataValid} w="full">
-                       <FormLabel>Completion Data</FormLabel>
-                       <Textarea
-                         value={completionData}
-                         onChange={e => setCompletionData(e.target.value)}
-                         fontFamily="monospace"
-                         fontSize="sm"
-                         rows={6}
-                       />
-                       <FormErrorMessage>Invalid completion data</FormErrorMessage>
-                       <Button
-                         mt={4}
-                         w="full"
-                         isDisabled={!isCompletionDataValid}
-                         onClick={() => {
-                           send({ type: "SET_ALL_COMPLETIONS", completions: allCompletions })
-                         }}
-                       >
-                         Import completion history
-                       </Button>
-                     </FormControl>
-                   </VStack>
-                 </VStack>
-               </TabPanel>
+                  {/* Completion History Data Section */}
+                  <VStack spacing={4} w="full" align="start">
+                    <Text fontWeight="bold">Completion History Data</Text>
+                    <FormControl isInvalid={!isCompletionDataValid} w="full">
+                      <FormLabel>Completion Data</FormLabel>
+                      <Textarea
+                        value={completionData}
+                        onChange={e => setCompletionData(e.target.value)}
+                        fontFamily="monospace"
+                        fontSize="sm"
+                        rows={6}
+                      />
+                      <FormErrorMessage>
+                        Invalid completion data
+                      </FormErrorMessage>
+                      <Button
+                        mt={4}
+                        w="full"
+                        isDisabled={!isCompletionDataValid}
+                        onClick={() => {
+                          send({
+                            type: "SET_ALL_COMPLETIONS",
+                            completions: allCompletions,
+                          })
+                        }}
+                      >
+                        Import completion history
+                      </Button>
+                    </FormControl>
+                  </VStack>
+                </VStack>
+              </TabPanel>
             </TabPanels>
           </Tabs>
         </ModalBody>

@@ -219,7 +219,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
         isOpen={notesModalOpen}
         onClose={() => setNotesModalOpen(false)}
         notes={currentBlock?.notes}
-        onSave={(notes) => {
+        onSave={notes => {
           send({
             type: "UPDATE_BLOCK_NOTES",
             index: currentBlockIndex,
