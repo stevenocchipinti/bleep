@@ -25,7 +25,7 @@ const ContinueButton = ({
   const sequenceStarted = currentSide !== null
 
   // Whether we're waiting for user input (after announcement)
-  const awaitingInput = is("Awaiting continue")
+  const awaitingInput = is("Awaiting continue") || is("Pacing reps")
 
   // Determine the state for each side indicator
   const getIndicatorState = (
@@ -73,8 +73,8 @@ const ContinueButton = ({
       isDisabled={!state.can({ type: "CONTINUE" })}
       variant="unstyled"
       borderRadius="50%"
-      h={showSideIndicators ? `${buttonSize}px` : "300px"}
-      w={showSideIndicators ? `${buttonSize}px` : "300px"}
+      h={showSideIndicators ? `${buttonSize}px` : `${size}px`}
+      w={showSideIndicators ? `${buttonSize}px` : `${size}px`}
       fontSize="3xl"
       borderWidth={4}
       borderColor="teal.200"

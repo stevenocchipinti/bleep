@@ -17,9 +17,11 @@ import {
   ExclamationIcon,
   NotesIcon,
 } from "components/icons"
-import { currentProgramFrom } from "lib/timerMachine"
+import { currentProgramFrom, isEachSide } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
+import PacingRing from "components/PacingRing"
+import { tempoOf, unlockAudio } from "lib/pacing"
 
 const Body = motion(Flex)
 
@@ -56,6 +58,25 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
 
   const currentBlock: Block | null =
     blocks.length > 0 ? blocks[currentBlockIndex] : null
+  const tempo = tempoOf(currentBlock)
+
+  // Inside the pacing ring it's sized to fit; otherwise as it always was
+  const visual = (size?: number) =>
+    currentBlock?.type === "timer" ? (
+      size ? (
+        <Box w={`${size}px`}>
+          <CircularProgressBar />
+        </Box>
+      ) : (
+        <CircularProgressBar />
+      )
+    ) : currentBlock?.type === "pause" || currentBlock?.type === "reps" ? (
+      <ContinueButton
+        showSideIndicators={isEachSide(currentBlock)}
+        currentSide={state.context.currentSide}
+        size={size ?? 300}
+      />
+    ) : null
 
   return (
     <SwipeableChild
@@ -113,7 +134,11 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
             <FooterButton
               variant="ghost"
               isDisabled={!state.can({ type: "START" })}
-              onClick={() => send("START")}
+              onClick={() => {
+                // Mobile browsers only allow sound that a tap started
+                unlockAudio()
+                send("START")
+              }}
             >
               <PlayIcon maxH={7} />
             </FooterButton>
@@ -143,16 +168,20 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
       >
         {currentBlock && isValid ? (
           <>
-            {currentBlock.type === "timer" && <CircularProgressBar />}
-
-            {currentBlock.type === "pause" && (
-              <ContinueButton
-                showSideIndicators={
-                  currentBlock.sequence === "each side" && !!currentBlock.reps
+            {tempo ? (
+              <PacingRing
+                tempo={tempo}
+                active={isRunning}
+                countIn={
+                  is("Annoucing starting in") || is("Announcing countdown")
+                    ? state.context.leadSecondsRemaining
+                    : null
                 }
-                currentSide={state.context.currentSide}
-                size={300}
-              />
+              >
+                {visual}
+              </PacingRing>
+            ) : (
+              visual()
             )}
 
             <Heading
@@ -163,10 +192,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
               size="3xl"
               textAlign="center"
             >
-              {currentBlock.type === "pause" &&
-                currentBlock?.reps &&
-                currentBlock.reps > 0 &&
-                `${currentBlock.reps}⨯ `}
+              {currentBlock.type === "reps" && `${currentBlock.reps}⨯ `}
               {currentBlock.name}
             </Heading>
 
@@ -219,7 +245,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
         isOpen={notesModalOpen}
         onClose={() => setNotesModalOpen(false)}
         notes={currentBlock?.notes}
-        onSave={(notes) => {
+        onSave={notes => {
           send({
             type: "UPDATE_BLOCK_NOTES",
             index: currentBlockIndex,

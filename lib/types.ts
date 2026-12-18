@@ -16,18 +16,54 @@ const commonBlockProperties = {
   notes: z.string().optional(),
 }
 
+const tempoPhase = z.number().min(0).max(60)
+
+/**
+ * Rep tempo in seconds per phase: lower, pause, lift, pause (strength
+ * training's tempo notation, e.g. 3-1-1-0).
+ */
+export const TempoSchema = z.tuple([
+  tempoPhase,
+  tempoPhase,
+  tempoPhase,
+  tempoPhase,
+])
+
+export const PacingSchema = z.object({
+  enabled: z.boolean().default(false),
+  tempo: TempoSchema.default([3, 1, 1, 0]),
+  /** Get-ready time before a paced pause or reps block starts. */
+  leadSeconds: z.number().int().nonnegative().default(3),
+})
+
+// Optional, and a bad value is dropped rather than rejecting the block
+const optionalPacing = PacingSchema.optional().catch(undefined)
+
 export const TimerBlockSchema = z.object({
   ...commonBlockProperties,
   type: z.literal("timer"),
   seconds: z.number().positive().min(1),
   leadSeconds: z.number().nonnegative().default(3),
+  pacing: optionalPacing,
 })
 
+/** Waits for Continue. With pacing, keeps the tempo going until then. */
 export const PauseBlockSchema = z.object({
   ...commonBlockProperties,
   type: z.literal("pause"),
-  reps: z.number().positive().optional(),
-  sequence: z.enum(["once", "each side"]).default("once").optional(),
+  pacing: optionalPacing,
+})
+
+/**
+ * A set of reps, optionally on each side. Waits for Continue, unless it's
+ * paced, when it moves on once the reps are done.
+ */
+export const RepsBlockSchema = z.object({
+  ...commonBlockProperties,
+  type: z.literal("reps"),
+  reps: z.number().int().positive(),
+  sequence: z.enum(["once", "each side"]).default("once"),
+  pacing: optionalPacing,
 })
 
 export const MessageBlockSchema = z.object({
@@ -36,11 +72,33 @@ export const MessageBlockSchema = z.object({
   message: z.string().nonempty(),
 })
 
-export const BlockSchema = z.discriminatedUnion("type", [
-  TimerBlockSchema,
-  PauseBlockSchema,
-  MessageBlockSchema,
-])
+/**
+ * Reps used to be an optional field on pause blocks. Those are read as reps
+ * blocks now, so saved programs and old share links keep working.
+ */
+const migrateBlock = (block: unknown) => {
+  if (
+    block &&
+    typeof block === "object" &&
+    "type" in block &&
+    block.type === "pause" &&
+    "reps" in block &&
+    typeof block.reps === "number" &&
+    block.reps > 0
+  )
+    return { ...block, type: "reps", reps: Math.ceil(block.reps) }
+  return block
+}
+
+export const BlockSchema = z.preprocess(
+  migrateBlock,
+  z.discriminatedUnion("type", [
+    TimerBlockSchema,
+    PauseBlockSchema,
+    RepsBlockSchema,
+    MessageBlockSchema,
+  ]),
+)
 
 export const ProgramUrlSchema = z
   .string()
@@ -67,6 +125,7 @@ export const SettingsSchema = z.object({
   soundEnabled: z.boolean().default(true),
   voiceRecognitionEnabled: z.boolean().nullable().default(null),
   breathingHapticsEnabled: z.boolean().default(true),
+  pacingSound: z.enum(["glide", "whoosh", "voice"]).default("glide"),
 })
 
 export const CompletionSchema = z.object({
@@ -82,10 +141,14 @@ export const AllCompletionsSchema = z.array(CompletionSchema)
 
 export type TimerBlock = z.infer<typeof TimerBlockSchema>
 export type PauseBlock = z.infer<typeof PauseBlockSchema>
+export type RepsBlock = z.infer<typeof RepsBlockSchema>
 export type MessageBlock = z.infer<typeof MessageBlockSchema>
 export type Block = z.infer<typeof BlockSchema>
 export type Program = z.infer<typeof ProgramSchema>
 export type AllPrograms = z.infer<typeof AllProgramsSchema>
 export type Settings = z.infer<typeof SettingsSchema>
+export type Tempo = z.infer<typeof TempoSchema>
+export type Pacing = z.infer<typeof PacingSchema>
+export type PacingSound = Settings["pacingSound"]
 export type Completion = z.infer<typeof CompletionSchema>
 export type AllCompletions = z.infer<typeof AllCompletionsSchema>
