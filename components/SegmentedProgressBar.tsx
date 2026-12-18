@@ -1,8 +1,9 @@
-import { Ref, useRef } from "react"
+import { Ref, useEffect, useRef } from "react"
 import { Box, Flex, keyframes } from "@chakra-ui/react"
 import { TimerBlock } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
-import { currentProgramFrom } from "lib/timerMachine"
+import { blockTimes, currentProgramFrom } from "lib/timerMachine"
+import { currentPacingFraction, tempoOf } from "lib/pacing"
 import { useBlockAnimation, useProgress } from "./useProgress"
 
 export interface Segment {
@@ -77,6 +78,7 @@ export const SegmentedBar = ({
 const SegmentedProgressBar = () => {
   const { state, is } = useTimerActor()
   const isRunning = is("running")
+  const isPacingReps = is("Pacing reps")
   const { program, currentBlockIndex } = currentProgramFrom(state.context)
   const { percentageLeft } = useProgress()
   const currentFillRef = useRef<HTMLDivElement>(null)
@@ -85,6 +87,39 @@ const SegmentedProgressBar = () => {
     () => currentFillRef.current,
     left => ({ transform: `scaleX(${1 - left})` }),
   )
+
+  const currentBlock = program?.blocks[currentBlockIndex]
+  // Paced reps have a known length, so they fill up like a timer does
+  const pacedReps =
+    currentBlock?.type === "pause" && currentBlock.reps && tempoOf(currentBlock)
+      ? currentBlock
+      : null
+  const pacedFraction = () => {
+    if (!pacedReps) return 0
+    // Each side gets half the segment
+    const share = pacedReps.sequence === "each side" ? 0.5 : 1
+    const offset = state.context.currentSide === "right" ? 0.5 : 0
+    const total = blockTimes(pacedReps).seconds
+    const done =
+      (isPacingReps ? currentPacingFraction() : null) ??
+      (total > 0 ? 1 - state.context.secondsRemaining / total : 0)
+    return offset + done * share
+  }
+  const pacedFractionRef = useRef(pacedFraction)
+  pacedFractionRef.current = pacedFraction
+
+  // Follow the pacing clock smoothly, rather than jumping each second
+  useEffect(() => {
+    if (!pacedReps || !isPacingReps) return
+    let frame = 0
+    const draw = () => {
+      const el = currentFillRef.current as HTMLElement | null
+      if (el) el.style.transform = `scaleX(${pacedFractionRef.current()})`
+      frame = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(frame)
+  }, [pacedReps, isPacingReps])
 
   if (!program) return null
 
@@ -101,7 +136,12 @@ const SegmentedProgressBar = () => {
   const progressBarData: Segment[] = blocks.map((block, index) => {
     let percentDone = 0
     if (currentBlockIndex === index) {
-      percentDone = block.type === "timer" ? 1 - percentageLeft : 0
+      percentDone =
+        block.type === "timer"
+          ? 1 - percentageLeft
+          : pacedReps
+            ? pacedFraction()
+            : 0
     } else {
       percentDone = currentBlockIndex > index ? 1 : 0
     }
@@ -110,7 +150,10 @@ const SegmentedProgressBar = () => {
       width: block.type === "timer" ? block.seconds || 0 : averageBlockSeconds,
       percentDone,
       indeterminate:
-        isRunning && currentBlockIndex === index && block.type === "pause",
+        isRunning &&
+        currentBlockIndex === index &&
+        block.type === "pause" &&
+        !pacedReps,
     }
   })
 

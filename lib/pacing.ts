@@ -416,3 +416,10 @@ export const stopPacing = () => {
 /** Where the current paced set is, or null when nothing is being paced. */
 export const currentPacing = (): PacingPosition | null =>
   clock && pacingPosition(clock.tempo, clock.reps, now() - clock.start)
+
+/** How far through a set number of reps the current set is, 0 to 1. */
+export const currentPacingFraction = (): number | null => {
+  if (!clock?.reps) return null
+  const total = repSeconds(clock.tempo) * clock.reps
+  return Math.min(1, Math.max(0, (now() - clock.start) / total))
+}
