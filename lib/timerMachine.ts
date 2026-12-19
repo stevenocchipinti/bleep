@@ -40,6 +40,8 @@ type AllProgramsLoadedEvent = { type: "PROGRAMS_LOADED"; data: Program[] }
 type SelectProgramEvent = { type: "SELECT_PROGRAM"; id: string }
 type DeselectProgramEvent = { type: "DESELECT_PROGRAM" }
 type NewProgramEvent = { type: "NEW_PROGRAM" }
+/** Adds already-validated programs to the end of the list. */
+type ImportProgramsEvent = { type: "IMPORT_PROGRAMS"; programs: Program[] }
 type MoveProgramEvent = {
   type: "MOVE_PROGRAM"
   fromIndex: number
@@ -154,6 +156,7 @@ type Events =
   | SelectProgramEvent
   | DeselectProgramEvent
   | NewProgramEvent
+  | ImportProgramsEvent
   | MoveProgramEvent
   | RenameProgramEvent
   | UpdateProgramDescriptionEvent
@@ -721,6 +724,12 @@ const timerMachine = createMachine(
                 internal: true,
                 actions: ["newProgram", "saveAllPrograms"],
               },
+
+              IMPORT_PROGRAMS: {
+                target: "loaded",
+                internal: true,
+                actions: ["importPrograms", "saveAllPrograms"],
+              },
             },
           },
 
@@ -1193,6 +1202,11 @@ const timerMachine = createMachine(
           }),
         )
       }),
+      importPrograms: immerAssign(
+        (context, { programs }: ImportProgramsEvent) => {
+          context.allPrograms.push(...programs)
+        },
+      ),
       deleteProgram: immerAssign(context => {
         context.allPrograms = context.allPrograms.filter(
           program => program.id !== context.selectedProgramId,

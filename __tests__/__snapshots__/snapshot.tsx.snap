@@ -249,12 +249,10 @@ exports[`renders homepage unchanged 1`] = `
                     >
                       New program
                     </button>
-                    <a
-                      aria-label="AI suggestions"
+                    <button
+                      aria-label="Create a program with AI"
                       class="chakra-button css-5i6e6i"
-                      href="https://gemini.google.com/gem/1oFUSgMNfEIpFR2iIkYgA051cSdrRpI65?usp=sharing"
-                      rel="noopener noreferrer"
-                      target="_blank"
+                      type="button"
                     >
                       <svg
                         aria-hidden="true"
@@ -270,7 +268,7 @@ exports[`renders homepage unchanged 1`] = `
                           stroke-linejoin="round"
                         />
                       </svg>
-                    </a>
+                    </button>
                   </div>
                 </div>
               </div>

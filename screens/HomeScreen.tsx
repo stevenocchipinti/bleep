@@ -1,3 +1,4 @@
+import AiProgramModal from "@/components/AiProgramModal"
 import CardButton from "@/components/CardButton"
 import CompletionHeatmap from "@/components/CompletionHeatmap"
 import Logo from "@/components/Logo"
@@ -17,6 +18,7 @@ import {
   Flex,
   Box,
   Collapse,
+  useDisclosure,
 } from "@chakra-ui/react"
 
 import DndContext from "@/components/DndContext"
@@ -39,6 +41,7 @@ const HomeScreen = ({
 }: HomeScreenProps) => {
   const [hasNewProgram, setHasNewProgram] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
+  const aiModal = useDisclosure()
 
   const { state, send } = useTimerActor()
   const { allPrograms, completions } = state.context
@@ -273,17 +276,23 @@ const HomeScreen = ({
               New program
             </Button>
             <IconButton
-              as="a"
-              href="https://gemini.google.com/gem/1oFUSgMNfEIpFR2iIkYgA051cSdrRpI65?usp=sharing"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="AI suggestions"
+              aria-label="Create a program with AI"
               variant="outline"
               icon={<SparklesIcon />}
               p={2}
+              onClick={aiModal.onOpen}
             />
           </Flex>
         </Box>
+        <AiProgramModal
+          isOpen={aiModal.isOpen}
+          onClose={aiModal.onClose}
+          onImport={programs => {
+            send({ type: "IMPORT_PROGRAMS", programs })
+            // Open a single program in the editor to review it
+            if (programs.length === 1) setHasNewProgram(true)
+          }}
+        />
       </VStack>
     </SwipeableChild>
   )
