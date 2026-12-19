@@ -853,18 +853,36 @@ const ConfigScreen = ({
                   >
                     <TabList
                       display="grid"
-                      gridTemplateColumns="repeat(4, 1fr)"
+                      gridTemplateColumns="repeat(2, 1fr)"
+                      gap={2}
+                      py={2}
                     >
-                      <ChipTab isDisabled={block.disabled} colorScheme="blue">
+                      <ChipTab
+                        m={0}
+                        isDisabled={block.disabled}
+                        colorScheme="blue"
+                      >
                         Timer
                       </ChipTab>
-                      <ChipTab isDisabled={block.disabled} colorScheme="purple">
+                      <ChipTab
+                        m={0}
+                        isDisabled={block.disabled}
+                        colorScheme="purple"
+                      >
                         Pause
                       </ChipTab>
-                      <ChipTab isDisabled={block.disabled} colorScheme="orange">
+                      <ChipTab
+                        m={0}
+                        isDisabled={block.disabled}
+                        colorScheme="orange"
+                      >
                         Reps
                       </ChipTab>
-                      <ChipTab isDisabled={block.disabled} colorScheme="green">
+                      <ChipTab
+                        m={0}
+                        isDisabled={block.disabled}
+                        colorScheme="green"
+                      >
                         Message
                       </ChipTab>
                     </TabList>
