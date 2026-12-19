@@ -54,6 +54,12 @@ const CompletionHeatmap = ({
     return dates
   }
 
+  const scrollToToday = () => {
+    if (containerRef.current) {
+      containerRef.current.scrollLeft = containerRef.current.scrollWidth
+    }
+  }
+
   // Calculate number of columns needed to fill container width
   useEffect(() => {
     const calculateColumns = () => {
@@ -73,16 +79,17 @@ const CompletionHeatmap = ({
     }
 
     calculateColumns()
-    window.addEventListener("resize", calculateColumns)
-    return () => window.removeEventListener("resize", calculateColumns)
+    // Also catches it being shown, e.g. when a collapsed category opens
+    const observer = new ResizeObserver(() => {
+      calculateColumns()
+      scrollToToday()
+    })
+    if (containerRef.current) observer.observe(containerRef.current)
+    return () => observer.disconnect()
   }, [])
 
   // Scroll to the right on mount
-  useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollLeft = containerRef.current.scrollWidth
-    }
-  }, [numColumns])
+  useEffect(scrollToToday, [numColumns])
 
   // Count completions per date
   const countCompletionsByDate = (date: Date): number => {

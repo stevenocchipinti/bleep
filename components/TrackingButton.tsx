@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import {
   Box,
   Button,
@@ -38,6 +39,12 @@ interface TrackingButtonProps {
 const TrackingButton = ({ program, onChange }: TrackingButtonProps) => {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const { target, color, trackCategory, category } = program
+
+  // What's typed, so the field can be cleared before typing a new number
+  const [countText, setCountText] = useState(String(target?.count ?? ""))
+  useEffect(() => {
+    setCountText(String(target?.count ?? ""))
+  }, [target?.count])
 
   const summary = [
     target ? describeTarget(target) : "No target",
@@ -93,14 +100,16 @@ const TrackingButton = ({ program, onChange }: TrackingButtonProps) => {
                 <Flex mt={3} align="center" gap={3}>
                   <NumberInput
                     aria-label="Times"
-                    value={target.count}
+                    value={countText}
                     min={1}
                     max={99}
                     w="6rem"
-                    onChange={(_, count) => {
+                    onChange={(text, count) => {
+                      setCountText(text)
                       if (Number.isInteger(count) && count >= 1 && count <= 99)
                         onChange({ target: { ...target, count } })
                     }}
+                    onBlur={() => setCountText(String(target.count))}
                   >
                     <NumberInputField />
                     <NumberInputStepper>
