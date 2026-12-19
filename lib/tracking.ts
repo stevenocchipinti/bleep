@@ -50,6 +50,23 @@ export const completionMatcher = (
   return c => ids.has(c.programId)
 }
 
+/**
+ * How many times a day a program's tick stands for: its daily target, or
+ * once a day.
+ */
+export const dailyGoal = (program: Program) =>
+  program.target?.period === "day" ? program.target.count : 1
+
+/** A program's own completions today. */
+export const completionsToday = (
+  completions: Completion[],
+  programId: string,
+  now = new Date(),
+) =>
+  completions.filter(
+    c => c.programId === programId && isSameLocalDay(c.completedAt, now),
+  )
+
 export interface TargetProgress {
   /** Completions so far in the current day or week. */
   count: number

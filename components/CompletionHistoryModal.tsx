@@ -69,7 +69,8 @@ const getDaysInMonth = (date: Date): (Date | null)[] => {
   const days: (Date | null)[] = []
 
   // Add empty days for padding (start of week)
-  const startDayOfWeek = firstDay.getDay() // 0 = Sunday
+  // Weeks start on Monday, like the heatmap and streaks
+  const startDayOfWeek = (firstDay.getDay() + 6) % 7
   for (let i = 0; i < startDayOfWeek; i++) {
     days.push(null)
   }
@@ -155,7 +156,7 @@ const MonthCalendar = ({
   completions,
 }: MonthCalendarProps) => {
   const days = getDaysInMonth(month)
-  const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
   return (
     <VStack spacing={2}>

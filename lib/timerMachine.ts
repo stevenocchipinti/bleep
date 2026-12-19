@@ -19,7 +19,7 @@ import type {
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
-import { isSameLocalDay } from "./tracking"
+import { completionsToday, dailyGoal } from "./tracking"
 import { pacedSeconds, startPacing, stopPacing, tempoOf } from "./pacing"
 import {
   backUp,
@@ -956,6 +956,22 @@ const timerMachine = createMachine(
                 target: "saving",
                 actions: "updateCompletion",
               },
+              DELETE_COMPLETION: {
+                target: "saving",
+                actions: "deleteCompletion",
+              },
+              SET_ALL_COMPLETIONS: {
+                target: "saving",
+                actions: "setAllCompletions",
+              },
+              SAVE_COMPLETIONS: {
+                target: "saving",
+              },
+              // e.g. tapping a habit's tick quickly to count up to its target
+              TOGGLE_PROGRAM_COMPLETION: {
+                target: "saving",
+                actions: ["toggleProgramCompletion"],
+              },
             },
           },
         },
@@ -1423,19 +1439,20 @@ const timerMachine = createMachine(
           )
           if (!program) return
 
-          // Check if there's a completion for this program today
+          // Each tick adds one until the daily goal (usually 1) is met,
+          // then the next clears the day, like a toggle
           const now = new Date()
-          const existingCompletionIndex = context.completions.findIndex(
-            c =>
-              c.programId === event.programId &&
-              isSameLocalDay(c.completedAt, now),
+          const today = completionsToday(
+            context.completions,
+            event.programId,
+            now,
           )
 
-          if (existingCompletionIndex >= 0) {
-            // Remove the completion (toggle off)
-            context.completions.splice(existingCompletionIndex, 1)
+          if (today.length >= dailyGoal(program)) {
+            context.completions = context.completions.filter(
+              c => !today.includes(c),
+            )
           } else {
-            // Add a new completion (toggle on)
             const completion = CompletionSchema.parse({
               programId: event.programId,
               programName: program.name,

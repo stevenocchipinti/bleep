@@ -129,7 +129,7 @@ const TrackingButton = ({ program, onChange }: TrackingButtonProps) => {
 
             <FormControl>
               <FormLabel>Colour</FormLabel>
-              <Flex gap={2} wrap="wrap">
+              <Flex gap={1.5}>
                 <ColorSwatch
                   label="No colour"
                   selected={!color}
@@ -197,8 +197,9 @@ const ColorSwatch = ({ label, color, selected, onClick }: ColorSwatchProps) => (
     aria-label={label}
     aria-pressed={selected}
     onClick={onClick}
-    w={8}
-    h={8}
+    flex={1}
+    maxW={8}
+    sx={{ aspectRatio: "1" }}
     borderRadius="full"
     bg={color ? `${color}.400` : "transparent"}
     border="2px solid"

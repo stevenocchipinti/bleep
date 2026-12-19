@@ -18,6 +18,7 @@ import {
   Flex,
   Box,
   Collapse,
+  Text,
   useDisclosure,
 } from "@chakra-ui/react"
 
@@ -28,7 +29,8 @@ import { Program, ProgramSchema } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
 import {
   completionMatcher,
-  isSameLocalDay,
+  completionsToday,
+  dailyGoal,
   progressCaption,
   targetProgress,
 } from "lib/tracking"
@@ -115,11 +117,30 @@ const HomeScreen = ({
     setExpandedGroups(updated)
   }
 
-  const isCompletedToday = (programId: string): boolean => {
-    const now = new Date()
-    return completions.some(
-      c => c.programId === programId && isSameLocalDay(c.completedAt, now),
-    )
+  const isCompletedToday = (program: Program): boolean =>
+    completionsToday(completions, program.id).length >= dailyGoal(program)
+
+  /** e.g. "2/3 this week · 4-week streak", for programs with a target. */
+  const captionFor = (program: Program) =>
+    program.target
+      ? progressCaption(
+          targetProgress(
+            completions.filter(completionMatcher(program, allPrograms)),
+            program.target,
+          ),
+          program.target,
+        )
+      : undefined
+
+  /**
+   * What a collapsed category shows: the progress of a program tracking the
+   * whole category, or failing that the first with a target.
+   */
+  const groupCaption = (programs: Program[]) => {
+    const tracked =
+      programs.find(p => p.target && p.trackCategory) ??
+      programs.find(p => p.target)
+    return tracked && captionFor(tracked)
   }
 
   useEffect(() => {
@@ -159,12 +180,7 @@ const HomeScreen = ({
     const isValid = ProgramSchema.safeParse(program).success
     const isHabitStyle = program.blocks.length === 0
     const matches = completionMatcher(program, allPrograms)
-    const subtitle = program.target
-      ? progressCaption(
-          targetProgress(completions.filter(matches), program.target),
-          program.target,
-        )
-      : undefined
+    const subtitle = captionFor(program)
 
     return (
       <CardButton
@@ -172,7 +188,7 @@ const HomeScreen = ({
         id={program.id}
         text={program.name}
         showCompletionToggle={isHabitStyle}
-        isCompletedToday={isHabitStyle ? isCompletedToday(program.id) : false}
+        isCompletedToday={isHabitStyle ? isCompletedToday(program) : false}
         onClick={() => selectProgramById(program.id)}
         error={!isValid}
         accentColor={program.color}
@@ -252,6 +268,18 @@ const HomeScreen = ({
                     _hover={{}}
                   >
                     {group.category}
+                    {!isExpanded && groupCaption(group.programs) && (
+                      <Text
+                        as="span"
+                        ml={3}
+                        fontSize="sm"
+                        fontWeight="normal"
+                        color="gray.400"
+                        noOfLines={1}
+                      >
+                        {groupCaption(group.programs)}
+                      </Text>
+                    )}
                   </Button>
                 )}
                 <Collapse in={isUncategorized || isExpanded} animateOpacity>
