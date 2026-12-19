@@ -26,6 +26,11 @@ import { DragEndEvent } from "@dnd-kit/core"
 
 import { Program, ProgramSchema } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
+import {
+  completionMatcher,
+  progressCaption,
+  targetProgress,
+} from "lib/tracking"
 import { useEffect, useState, useMemo } from "react"
 
 interface HomeScreenProps {
@@ -152,6 +157,13 @@ const HomeScreen = ({
   const renderProgramCard = (program: Program) => {
     const isValid = ProgramSchema.safeParse(program).success
     const isHabitStyle = program.blocks.length === 0
+    const matches = completionMatcher(program, allPrograms)
+    const subtitle = program.target
+      ? progressCaption(
+          targetProgress(completions.filter(matches), program.target),
+          program.target,
+        )
+      : undefined
 
     return (
       <CardButton
@@ -162,6 +174,8 @@ const HomeScreen = ({
         isCompletedToday={isHabitStyle ? isCompletedToday(program.id) : false}
         onClick={() => selectProgramById(program.id)}
         error={!isValid}
+        accentColor={program.color}
+        subtitle={subtitle}
         innerButtonOnClick={
           isHabitStyle
             ? e => {
@@ -177,7 +191,12 @@ const HomeScreen = ({
               }
         }
         heatmapContent={
-          <CompletionHeatmap completions={completions} programId={program.id} />
+          <CompletionHeatmap
+            completions={completions}
+            programId={program.id}
+            matches={matches}
+            color={program.color}
+          />
         }
       />
     )

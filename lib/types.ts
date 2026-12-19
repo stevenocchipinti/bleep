@@ -105,6 +105,25 @@ export const ProgramUrlSchema = z
   .url()
   .refine(url => /^https?:\/\//i.test(url), "Must be a web link")
 
+/** How often a program should be done, e.g. 3 times a week. */
+export const TargetSchema = z.object({
+  count: z.number().int().min(1).max(99),
+  period: z.enum(["day", "week"]),
+})
+
+/** Chakra colour schemes a program can be tagged with. */
+export const PROGRAM_COLORS = [
+  "blue",
+  "cyan",
+  "teal",
+  "green",
+  "yellow",
+  "orange",
+  "red",
+  "pink",
+  "purple",
+] as const
+
 export const ProgramSchema = z.object({
   id: z.string().default(() => generateId(6)),
   name: z.string().nonempty(),
@@ -112,6 +131,11 @@ export const ProgramSchema = z.object({
   /** A link to follow along with, e.g. a workout video. */
   url: ProgramUrlSchema.optional().catch(undefined),
   category: z.string().optional(),
+  // Tracking: optional, and a bad value is dropped rather than rejecting it
+  target: TargetSchema.optional().catch(undefined),
+  color: z.enum(PROGRAM_COLORS).optional().catch(undefined),
+  /** Count any program in the same category towards this one's tracking. */
+  trackCategory: z.boolean().optional().catch(undefined),
   blocks: z
     .array(BlockSchema)
     .default([])
@@ -152,3 +176,5 @@ export type Pacing = z.infer<typeof PacingSchema>
 export type PacingSound = Settings["pacingSound"]
 export type Completion = z.infer<typeof CompletionSchema>
 export type AllCompletions = z.infer<typeof AllCompletionsSchema>
+export type Target = z.infer<typeof TargetSchema>
+export type ProgramColor = (typeof PROGRAM_COLORS)[number]

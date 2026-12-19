@@ -7,12 +7,15 @@ interface CompletionHeatmapProps {
   programId: string
   /** Which completions to count, if not just those for `programId`. */
   matches?: (completion: Completion) => boolean
+  /** A Chakra colour scheme for the filled days. Defaults to blue. */
+  color?: string
 }
 
 const CompletionHeatmap = ({
   completions,
   programId,
   matches,
+  color = "blue",
 }: CompletionHeatmapProps) => {
   const theme = useTheme()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -103,11 +106,12 @@ const CompletionHeatmap = ({
   // Get color based on completion count
   const getHeatColor = (count: number): string => {
     if (count === 0) return theme.colors.gray[800]
-    if (count === 1) return theme.colors.blue[300]
-    if (count === 2) return theme.colors.blue[400]
-    if (count === 3) return theme.colors.blue[500]
-    if (count === 4) return theme.colors.blue[600]
-    return theme.colors.blue[700] // 5+
+    const shades = theme.colors[color] ?? theme.colors.blue
+    if (count === 1) return shades[300]
+    if (count === 2) return shades[400]
+    if (count === 3) return shades[500]
+    if (count === 4) return shades[600]
+    return shades[700] // 5+
   }
 
   // Check if date is today

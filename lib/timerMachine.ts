@@ -64,6 +64,11 @@ type UpdateProgramCategoryEvent = {
   type: "UPDATE_PROGRAM_CATEGORY"
   category: string
 }
+/** Sets the given tracking fields; undefined clears one. */
+type UpdateProgramTrackingEvent = {
+  type: "UPDATE_PROGRAM_TRACKING"
+  tracking: Partial<Pick<Program, "target" | "color" | "trackCategory">>
+}
 type DuplicateProgramEvent = { type: "DUPLICATE_PROGRAM" }
 type DeleteProgramEvent = { type: "DELETE_PROGRAM" }
 
@@ -162,6 +167,7 @@ type Events =
   | UpdateProgramDescriptionEvent
   | UpdateProgramUrlEvent
   | UpdateProgramCategoryEvent
+  | UpdateProgramTrackingEvent
   | DuplicateProgramEvent
   | DeleteProgramEvent
   // Block events
@@ -411,6 +417,11 @@ const timerMachine = createMachine(
                           UPDATE_PROGRAM_CATEGORY: {
                             target: "saving",
                             actions: ["updateProgramCategory"],
+                          },
+
+                          UPDATE_PROGRAM_TRACKING: {
+                            target: "saving",
+                            actions: ["updateProgramTracking"],
                           },
 
                           DUPLICATE_PROGRAM: {
@@ -1260,6 +1271,14 @@ const timerMachine = createMachine(
           const { program } = currentProgramFrom(context)
           if (!program) return
           program.category = category || undefined
+        },
+      ),
+
+      updateProgramTracking: immerAssign(
+        (context, { tracking }: UpdateProgramTrackingEvent) => {
+          const { program } = currentProgramFrom(context)
+          if (!program) return
+          Object.assign(program, tracking)
         },
       ),
 

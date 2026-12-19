@@ -69,6 +69,7 @@ import NotesModal from "@/components/NotesModal"
 
 import CardButton from "@/components/CardButton"
 import CategoryButton from "@/components/CategoryButton"
+import TrackingButton from "@/components/TrackingButton"
 import ProgramLink from "@/components/ProgramLink"
 import PacingFields from "@/components/PacingFields"
 import { ChipTab } from "@/components/Chip"
@@ -77,6 +78,7 @@ import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
 import SegmentedControl from "@/components/SegmentedControl"
 import { useTimerActor } from "lib/useTimerMachine"
 import { currentProgramFrom, speakerFrom } from "lib/timerMachine"
+import { completionMatcher } from "lib/tracking"
 import {
   ChatBubbleIcon,
   ShareIcon,
@@ -655,6 +657,12 @@ const ConfigScreen = ({
               })
             }
           />
+          <TrackingButton
+            program={program}
+            onChange={tracking =>
+              send({ type: "UPDATE_PROGRAM_TRACKING", tracking })
+            }
+          />
           <DndContext
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
@@ -1125,6 +1133,7 @@ const ConfigScreen = ({
         onClose={() => setHistoryModalIsOpen(false)}
         programId={program.id}
         programName={program.name}
+        matches={completionMatcher(program, allPrograms)}
       />
 
       <NotesModal
