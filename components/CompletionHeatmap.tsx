@@ -7,12 +7,15 @@ interface CompletionHeatmapProps {
   programId: string
   /** Which completions to count, if not just those for `programId`. */
   matches?: (completion: Completion) => boolean
+  /** A Chakra colour scheme for the filled days. Defaults to blue. */
+  color?: string
 }
 
 const CompletionHeatmap = ({
   completions,
   programId,
   matches,
+  color = "blue",
 }: CompletionHeatmapProps) => {
   const theme = useTheme()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -51,6 +54,12 @@ const CompletionHeatmap = ({
     return dates
   }
 
+  const scrollToToday = () => {
+    if (containerRef.current) {
+      containerRef.current.scrollLeft = containerRef.current.scrollWidth
+    }
+  }
+
   // Calculate number of columns needed to fill container width
   useEffect(() => {
     const calculateColumns = () => {
@@ -70,16 +79,17 @@ const CompletionHeatmap = ({
     }
 
     calculateColumns()
-    window.addEventListener("resize", calculateColumns)
-    return () => window.removeEventListener("resize", calculateColumns)
+    // Also catches it being shown, e.g. when a collapsed category opens
+    const observer = new ResizeObserver(() => {
+      calculateColumns()
+      scrollToToday()
+    })
+    if (containerRef.current) observer.observe(containerRef.current)
+    return () => observer.disconnect()
   }, [])
 
   // Scroll to the right on mount
-  useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollLeft = containerRef.current.scrollWidth
-    }
-  }, [numColumns])
+  useEffect(scrollToToday, [numColumns])
 
   // Count completions per date
   const countCompletionsByDate = (date: Date): number => {
@@ -103,11 +113,12 @@ const CompletionHeatmap = ({
   // Get color based on completion count
   const getHeatColor = (count: number): string => {
     if (count === 0) return theme.colors.gray[800]
-    if (count === 1) return theme.colors.blue[300]
-    if (count === 2) return theme.colors.blue[400]
-    if (count === 3) return theme.colors.blue[500]
-    if (count === 4) return theme.colors.blue[600]
-    return theme.colors.blue[700] // 5+
+    const shades = theme.colors[color] ?? theme.colors.blue
+    if (count === 1) return shades[300]
+    if (count === 2) return shades[400]
+    if (count === 3) return shades[500]
+    if (count === 4) return shades[600]
+    return shades[700] // 5+
   }
 
   // Check if date is today

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { AppProps } from "next/app"
 import Head from "next/head"
 import {
@@ -10,6 +10,7 @@ import {
 } from "@chakra-ui/react"
 
 import { TimerProvider } from "lib/useTimerMachine"
+import { detectTouch, onTouch } from "lib/touchHover"
 
 import "@fontsource/dancing-script"
 import "@fontsource/noto-sans"
@@ -56,78 +57,78 @@ export const theme = extendTheme({
               bgGradient: "linear-gradient(to-br, teal.200, green.200)",
             },
           },
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bgGradient: "linear-gradient(to-br, teal.200, green.200)",
             },
             _active: {
               bgGradient: "linear-gradient(to-tr, teal.200, green.200)",
             },
-          },
+          }),
         }),
         solid: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.solid(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.solid(props)._hover.bg,
             },
-          },
+          }),
         }),
         outline: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.outline(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.outline(props)._hover.bg,
             },
-          },
+          }),
         }),
         ghost: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.ghost(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.ghost(props)._hover.bg,
             },
-          },
+          }),
         }),
       },
     },
     IconButton: {
       variants: {
         solid: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.solid(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.solid(props)._hover.bg,
             },
-          },
+          }),
         }),
         outline: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.outline(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.outline(props)._hover.bg,
             },
-          },
+          }),
         }),
         ghost: (props: StyleFunctionProps) => ({
-          "@media(hover: none)": {
+          ...onTouch({
             _hover: {
               bg: defaultButtonStyles.variants?.ghost(props).bg,
             },
             _active: {
               bg: defaultButtonStyles.variants?.ghost(props)._hover.bg,
             },
-          },
+          }),
         }),
       },
     },
@@ -136,6 +137,7 @@ export const theme = extendTheme({
 
 export default function App({ Component, pageProps }: AppProps) {
   const [isExploding, setIsExploding] = useState(false)
+  useEffect(detectTouch, [])
   const explode = () => {
     if (!isExploding) {
       setIsExploding(true)

@@ -33,6 +33,10 @@ interface CardButtonProps {
   heatmapContent?: React.ReactNode
   showCompletionToggle?: boolean
   isCompletedToday?: boolean
+  /** A Chakra colour scheme to mark the card with. */
+  accentColor?: string
+  /** A line under the name, e.g. progress towards a target. */
+  subtitle?: React.ReactNode
 }
 
 const CardButton = ({
@@ -52,6 +56,8 @@ const CardButton = ({
   heatmapContent,
   showCompletionToggle = false,
   isCompletedToday = false,
+  accentColor,
+  subtitle,
   ...props
 }: CardButtonProps) => {
   const transforms = {
@@ -76,6 +82,8 @@ const CardButton = ({
         variant={selected ? "filled" : undefined}
         borderWidth={"2px"}
         borderColor={selected ? "gray.400" : "gray.700"}
+        borderLeftColor={accentColor ? `${accentColor}.400` : undefined}
+        borderLeftWidth={accentColor ? "6px" : undefined}
         ref={setNodeRef}
         {...props}
       >
@@ -108,9 +116,16 @@ const CardButton = ({
             </>
           )}
 
-          <Text my={3} fontSize="lg" fontWeight={selected ? "bold" : "normal"}>
-            {text}
-          </Text>
+          <Flex direction="column" my={subtitle ? 2 : 3} minW={0}>
+            <Text fontSize="lg" fontWeight={selected ? "bold" : "normal"}>
+              {text}
+            </Text>
+            {subtitle && (
+              <Text fontSize="xs" color="gray.400">
+                {subtitle}
+              </Text>
+            )}
+          </Flex>
 
           <Spacer />
 

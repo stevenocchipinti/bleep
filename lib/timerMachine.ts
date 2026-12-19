@@ -19,6 +19,7 @@ import type {
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
+import { completionsToday, dailyGoal } from "./tracking"
 import { pacedSeconds, startPacing, stopPacing, tempoOf } from "./pacing"
 import {
   backUp,
@@ -63,6 +64,11 @@ type UpdateProgramUrlEvent = {
 type UpdateProgramCategoryEvent = {
   type: "UPDATE_PROGRAM_CATEGORY"
   category: string
+}
+/** Sets the given tracking fields; undefined clears one. */
+type UpdateProgramTrackingEvent = {
+  type: "UPDATE_PROGRAM_TRACKING"
+  tracking: Partial<Pick<Program, "target" | "color" | "trackCategory">>
 }
 type DuplicateProgramEvent = { type: "DUPLICATE_PROGRAM" }
 type DeleteProgramEvent = { type: "DELETE_PROGRAM" }
@@ -162,6 +168,7 @@ type Events =
   | UpdateProgramDescriptionEvent
   | UpdateProgramUrlEvent
   | UpdateProgramCategoryEvent
+  | UpdateProgramTrackingEvent
   | DuplicateProgramEvent
   | DeleteProgramEvent
   // Block events
@@ -411,6 +418,11 @@ const timerMachine = createMachine(
                           UPDATE_PROGRAM_CATEGORY: {
                             target: "saving",
                             actions: ["updateProgramCategory"],
+                          },
+
+                          UPDATE_PROGRAM_TRACKING: {
+                            target: "saving",
+                            actions: ["updateProgramTracking"],
                           },
 
                           DUPLICATE_PROGRAM: {
@@ -944,6 +956,22 @@ const timerMachine = createMachine(
                 target: "saving",
                 actions: "updateCompletion",
               },
+              DELETE_COMPLETION: {
+                target: "saving",
+                actions: "deleteCompletion",
+              },
+              SET_ALL_COMPLETIONS: {
+                target: "saving",
+                actions: "setAllCompletions",
+              },
+              SAVE_COMPLETIONS: {
+                target: "saving",
+              },
+              // e.g. tapping a habit's tick quickly to count up to its target
+              TOGGLE_PROGRAM_COMPLETION: {
+                target: "saving",
+                actions: ["toggleProgramCompletion"],
+              },
             },
           },
         },
@@ -1263,6 +1291,14 @@ const timerMachine = createMachine(
         },
       ),
 
+      updateProgramTracking: immerAssign(
+        (context, { tracking }: UpdateProgramTrackingEvent) => {
+          const { program } = currentProgramFrom(context)
+          if (!program) return
+          Object.assign(program, tracking)
+        },
+      ),
+
       // Block actions
       updateBlock: immerAssign(
         (context, { index, block }: UpdateBlockEvent) => {
@@ -1403,19 +1439,20 @@ const timerMachine = createMachine(
           )
           if (!program) return
 
-          // Check if there's a completion for this program today
-          const today = new Date().toISOString().split("T")[0]
-          const existingCompletionIndex = context.completions.findIndex(
-            c =>
-              c.programId === event.programId &&
-              c.completedAt.startsWith(today),
+          // Each tick adds one until the daily goal (usually 1) is met,
+          // then the next clears the day, like a toggle
+          const now = new Date()
+          const today = completionsToday(
+            context.completions,
+            event.programId,
+            now,
           )
 
-          if (existingCompletionIndex >= 0) {
-            // Remove the completion (toggle off)
-            context.completions.splice(existingCompletionIndex, 1)
+          if (today.length >= dailyGoal(program)) {
+            context.completions = context.completions.filter(
+              c => !today.includes(c),
+            )
           } else {
-            // Add a new completion (toggle on)
             const completion = CompletionSchema.parse({
               programId: event.programId,
               programName: program.name,

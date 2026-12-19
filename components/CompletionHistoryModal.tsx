@@ -30,6 +30,7 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon, DeleteIcon } from "@chakra-ui/icons"
 import { useTimerActor } from "lib/useTimerMachine"
 import { Completion, CompletionSchema } from "lib/types"
+import { isSameLocalDay } from "lib/tracking"
 import { DurationInput } from "components/DurationInput"
 
 interface CompletionHistoryModalProps {
@@ -68,7 +69,8 @@ const getDaysInMonth = (date: Date): (Date | null)[] => {
   const days: (Date | null)[] = []
 
   // Add empty days for padding (start of week)
-  const startDayOfWeek = firstDay.getDay() // 0 = Sunday
+  // Weeks start on Monday, like the heatmap and streaks
+  const startDayOfWeek = (firstDay.getDay() + 6) % 7
   for (let i = 0; i < startDayOfWeek; i++) {
     days.push(null)
   }
@@ -105,7 +107,7 @@ const hasCompletions = (
 
 const isSameDay = (date1: Date | null, date2: Date | null): boolean => {
   if (!date1 || !date2) return false
-  return date1.toISOString().split("T")[0] === date2.toISOString().split("T")[0]
+  return isSameLocalDay(date1, date2)
 }
 
 // Convert ISO string to datetime-local input format (YYYY-MM-DDTHH:mm)
@@ -154,7 +156,7 @@ const MonthCalendar = ({
   completions,
 }: MonthCalendarProps) => {
   const days = getDaysInMonth(month)
-  const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
   return (
     <VStack spacing={2}>

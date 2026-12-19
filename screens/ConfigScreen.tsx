@@ -69,6 +69,7 @@ import NotesModal from "@/components/NotesModal"
 
 import CardButton from "@/components/CardButton"
 import CategoryButton from "@/components/CategoryButton"
+import TrackingButton from "@/components/TrackingButton"
 import ProgramLink from "@/components/ProgramLink"
 import PacingFields from "@/components/PacingFields"
 import { ChipTab } from "@/components/Chip"
@@ -77,6 +78,7 @@ import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
 import SegmentedControl from "@/components/SegmentedControl"
 import { useTimerActor } from "lib/useTimerMachine"
 import { currentProgramFrom, speakerFrom } from "lib/timerMachine"
+import { completionMatcher, completionsToday, dailyGoal } from "lib/tracking"
 import {
   ChatBubbleIcon,
   ShareIcon,
@@ -210,12 +212,11 @@ const ConfigScreen = ({
   const { program, blocks } = currentProgramFrom(state.context)
   const { allPrograms, completions } = state.context
   const isValid = ProgramSchema.safeParse(program).success
-  const today = new Date().toISOString().split("T")[0]
-  const isCompletedToday = program
-    ? completions.some(
-        c => c.programId === program.id && c.completedAt.startsWith(today),
-      )
-    : false
+  const goal = program ? dailyGoal(program) : 1
+  const doneToday = program
+    ? completionsToday(completions, program.id).length
+    : 0
+  const isCompletedToday = doneToday >= goal
 
   // Sharing
   interface ShareData {
@@ -562,7 +563,11 @@ const ConfigScreen = ({
                 isCompletedToday ? <CheckIcon filled boxSize={5} /> : undefined
               }
             >
-              {isCompletedToday ? "Completed today" : "Mark complete"}
+              {isCompletedToday
+                ? "Completed today"
+                : goal > 1
+                  ? `Mark complete (${doneToday}/${goal})`
+                  : "Mark complete"}
             </FooterButton>
           ) : (
             <>
@@ -653,6 +658,12 @@ const ConfigScreen = ({
                 type: "UPDATE_PROGRAM_CATEGORY",
                 category,
               })
+            }
+          />
+          <TrackingButton
+            program={program}
+            onChange={tracking =>
+              send({ type: "UPDATE_PROGRAM_TRACKING", tracking })
             }
           />
           <DndContext
@@ -1125,6 +1136,7 @@ const ConfigScreen = ({
         onClose={() => setHistoryModalIsOpen(false)}
         programId={program.id}
         programName={program.name}
+        matches={completionMatcher(program, allPrograms)}
       />
 
       <NotesModal

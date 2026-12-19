@@ -75,9 +75,11 @@ function waitForMockCall(getMock: () => any, calls = 1, timeout = 2000) {
     ;(function check() {
       try {
         const mock = getMock()
-        if (mock && mock.mock && mock.mock.calls.length >= calls) return resolve()
+        if (mock && mock.mock && mock.mock.calls.length >= calls)
+          return resolve()
       } catch (e) {}
-      if (Date.now() - start > timeout) return reject(new Error("timed out waiting for mock call"))
+      if (Date.now() - start > timeout)
+        return reject(new Error("timed out waiting for mock call"))
       setTimeout(check, 5)
     })()
   })
@@ -147,5 +149,41 @@ describe("timerMachine UPDATE_COMPLETION", () => {
       "durationSeconds",
     )
     service.stop()
+  })
+})
+
+describe("timerMachine TOGGLE_PROGRAM_COMPLETION", () => {
+  const startService = async (target?: { count: number; period: string }) => {
+    const program = ProgramSchema.parse({ id: "water", name: "Water", target })
+    const service = interpret(
+      timerMachine.withConfig({
+        services: {
+          loadData: () => Promise.resolve([program]),
+          loadCompletions: () => Promise.resolve([]),
+          saveCompletions: () => Promise.resolve(),
+        },
+      }),
+    ).start()
+    await new Promise(r => setTimeout(r, 0))
+    const tick = () => {
+      service.send({ type: "TOGGLE_PROGRAM_COMPLETION", programId: "water" })
+      return service.getSnapshot().context.completions.length
+    }
+    return tick
+  }
+
+  it("toggles once a day without a daily target", async () => {
+    const tick = await startService()
+    expect([tick(), tick(), tick()]).toEqual([1, 0, 1])
+  })
+
+  it("counts up to a daily target, then clears the day", async () => {
+    const tick = await startService({ count: 3, period: "day" })
+    expect([tick(), tick(), tick(), tick()]).toEqual([1, 2, 3, 0])
+  })
+
+  it("treats a weekly target as once a day", async () => {
+    const tick = await startService({ count: 3, period: "week" })
+    expect([tick(), tick()]).toEqual([1, 0])
   })
 })

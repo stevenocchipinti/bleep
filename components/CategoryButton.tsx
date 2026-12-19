@@ -13,6 +13,7 @@ import {
   InputRightElement,
 } from "@chakra-ui/react"
 import { FolderIcon, ArchiveIcon } from "./icons"
+import { onTouch } from "lib/touchHover"
 
 interface CategoryButtonProps {
   value?: string
@@ -198,10 +199,7 @@ const CategoryButton = ({
                     spacing={0}
                     align="stretch"
                     divider={
-                      <Box
-                        borderBottom="1px solid"
-                        borderColor="gray.700"
-                      />
+                      <Box borderBottom="1px solid" borderColor="gray.700" />
                     }
                   >
                     {suggestions.map(suggestion => (
@@ -252,14 +250,14 @@ const CategoryButton = ({
                   borderColor: "gray.500",
                 }}
                 sx={{
-                  "@media(hover: none)": {
+                  ...onTouch({
                     _hover: {
                       borderColor: "gray.600",
                     },
                     _active: {
                       borderColor: "gray.500",
                     },
-                  },
+                  }),
                 }}
               >
                 <Text color={value ? "whiteAlpha.900" : "gray.500"}>
@@ -283,14 +281,14 @@ const CategoryButton = ({
             borderColor: isArchived ? "gray.600" : "gray.500",
           }}
           sx={{
-            "@media(hover: none)": {
+            ...onTouch({
               _hover: {
                 borderColor: "gray.600",
               },
               _active: {
                 borderColor: isArchived ? "gray.600" : "gray.500",
               },
-            },
+            }),
           }}
         />
       </Flex>
