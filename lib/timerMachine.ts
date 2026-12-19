@@ -19,6 +19,7 @@ import type {
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
+import { isSameLocalDay } from "./tracking"
 import { pacedSeconds, startPacing, stopPacing, tempoOf } from "./pacing"
 import {
   backUp,
@@ -1423,11 +1424,11 @@ const timerMachine = createMachine(
           if (!program) return
 
           // Check if there's a completion for this program today
-          const today = new Date().toISOString().split("T")[0]
+          const now = new Date()
           const existingCompletionIndex = context.completions.findIndex(
             c =>
               c.programId === event.programId &&
-              c.completedAt.startsWith(today),
+              isSameLocalDay(c.completedAt, now),
           )
 
           if (existingCompletionIndex >= 0) {

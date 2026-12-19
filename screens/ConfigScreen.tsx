@@ -78,7 +78,7 @@ import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
 import SegmentedControl from "@/components/SegmentedControl"
 import { useTimerActor } from "lib/useTimerMachine"
 import { currentProgramFrom, speakerFrom } from "lib/timerMachine"
-import { completionMatcher } from "lib/tracking"
+import { completionMatcher, isSameLocalDay } from "lib/tracking"
 import {
   ChatBubbleIcon,
   ShareIcon,
@@ -212,10 +212,10 @@ const ConfigScreen = ({
   const { program, blocks } = currentProgramFrom(state.context)
   const { allPrograms, completions } = state.context
   const isValid = ProgramSchema.safeParse(program).success
-  const today = new Date().toISOString().split("T")[0]
+  const now = new Date()
   const isCompletedToday = program
     ? completions.some(
-        c => c.programId === program.id && c.completedAt.startsWith(today),
+        c => c.programId === program.id && isSameLocalDay(c.completedAt, now),
       )
     : false
 

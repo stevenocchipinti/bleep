@@ -30,6 +30,7 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon, DeleteIcon } from "@chakra-ui/icons"
 import { useTimerActor } from "lib/useTimerMachine"
 import { Completion, CompletionSchema } from "lib/types"
+import { isSameLocalDay } from "lib/tracking"
 import { DurationInput } from "components/DurationInput"
 
 interface CompletionHistoryModalProps {
@@ -105,7 +106,7 @@ const hasCompletions = (
 
 const isSameDay = (date1: Date | null, date2: Date | null): boolean => {
   if (!date1 || !date2) return false
-  return date1.toISOString().split("T")[0] === date2.toISOString().split("T")[0]
+  return isSameLocalDay(date1, date2)
 }
 
 // Convert ISO string to datetime-local input format (YYYY-MM-DDTHH:mm)

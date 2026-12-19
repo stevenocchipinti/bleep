@@ -1,6 +1,7 @@
 import {
   completionMatcher,
   describeTarget,
+  isSameLocalDay,
   progressCaption,
   targetProgress,
 } from "lib/tracking"
@@ -148,5 +149,16 @@ describe("ProgramSchema tracking fields", () => {
       expect(parsed.data.color).toBeUndefined()
       expect(parsed.data.trackCategory).toBeUndefined()
     }
+  })
+})
+
+describe("isSameLocalDay", () => {
+  it("compares local days, not UTC ones", () => {
+    const earlyMorning = new Date(2026, 11, 3, 0, 30)
+    const lateNight = new Date(2026, 11, 3, 23, 30)
+    expect(isSameLocalDay(earlyMorning.toISOString(), lateNight)).toBe(true)
+    expect(isSameLocalDay(earlyMorning, new Date(2026, 11, 2, 23, 59))).toBe(
+      false,
+    )
   })
 })

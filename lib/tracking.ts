@@ -9,6 +9,10 @@ import { Completion, Program, Target } from "./types"
 const startOfDay = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate())
 
+/** Whether two times fall on the same day, in local time. */
+export const isSameLocalDay = (a: Date | string, b: Date | string) =>
+  startOfDay(new Date(a)).getTime() === startOfDay(new Date(b)).getTime()
+
 const startOfWeek = (date: Date) => {
   const day = startOfDay(date)
   const sinceMonday = (day.getDay() + 6) % 7

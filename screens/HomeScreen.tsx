@@ -28,6 +28,7 @@ import { Program, ProgramSchema } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
 import {
   completionMatcher,
+  isSameLocalDay,
   progressCaption,
   targetProgress,
 } from "lib/tracking"
@@ -115,9 +116,9 @@ const HomeScreen = ({
   }
 
   const isCompletedToday = (programId: string): boolean => {
-    const today = new Date().toISOString().split("T")[0]
+    const now = new Date()
     return completions.some(
-      c => c.programId === programId && c.completedAt.startsWith(today),
+      c => c.programId === programId && isSameLocalDay(c.completedAt, now),
     )
   }
 
