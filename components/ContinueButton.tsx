@@ -17,6 +17,8 @@ interface ContinueButtonProps {
    * they only show the side indicators.
    */
   showButton?: boolean
+  /** How much of the current side is done, 0 to 1, for paced reps. */
+  sideFraction?: () => number
 }
 
 const ContinueButton = ({
@@ -24,6 +26,7 @@ const ContinueButton = ({
   currentSide = null,
   size = 300,
   showButton = true,
+  sideFraction,
 }: ContinueButtonProps) => {
   const { state, send, is } = useTimerActor()
 
@@ -110,6 +113,7 @@ const ContinueButton = ({
         size={ringSize}
         strokeWidth={strokeWidth}
         gapAngle={gapAngle}
+        fraction={sideFraction}
       />
 
       {/* Right semi-circle arc */}
@@ -119,6 +123,7 @@ const ContinueButton = ({
         size={ringSize}
         strokeWidth={strokeWidth}
         gapAngle={gapAngle}
+        fraction={sideFraction}
       />
 
       {/* Continue button centered inside the ring */}

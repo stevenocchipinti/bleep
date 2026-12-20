@@ -2,7 +2,12 @@ import { useEffect, useState } from "react"
 import CircularProgressBar from "components/CircularProgressBar"
 import ContinueButton from "components/ContinueButton"
 import { SwipeableChild, FooterButton } from "components/SwipeableView"
-import { ArrowBackIcon } from "@chakra-ui/icons"
+import {
+  ArrowBackIcon,
+  LockIcon,
+  SettingsIcon,
+  UnlockIcon,
+} from "@chakra-ui/icons"
 import {
   IconButton,
   Heading,
@@ -12,9 +17,10 @@ import {
   Button,
   Menu,
   MenuButton,
-  MenuItemOption,
+  MenuDivider,
+  MenuGroup,
+  MenuItem,
   MenuList,
-  MenuOptionGroup,
 } from "@chakra-ui/react"
 
 import { Block, ProgramSchema } from "lib/types"
@@ -28,21 +34,23 @@ import {
   FastForwardIcon,
   ExclamationIcon,
   NotesIcon,
+  SpeakerIcon,
   AdjustmentsIcon,
 } from "components/icons"
 import { blockTimes, currentProgramFrom, isEachSide } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
 import PacingRing from "components/PacingRing"
-import { tempoOf } from "lib/pacing"
+import { currentPacingFraction, tempoOf } from "lib/pacing"
 import { unlockAudio } from "lib/audio"
 
 const Body = motion(Flex)
 
 interface TimerScreenProps {
   goBack: () => void
+  openSettingsModal: () => void
 }
-const TimerScreen = ({ goBack }: TimerScreenProps) => {
+const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
   const [notesModalOpen, setNotesModalOpen] = useState(false)
 
   const {
@@ -77,6 +85,15 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
   const pacedReps = currentBlock?.type === "reps" && !!tempo
   const soundEnabled = state.context.settings.soundEnabled
 
+  // How far through the current side's reps, following the pacing clock
+  const sideFraction = () => {
+    if (is("Pacing reps")) return currentPacingFraction() ?? 0
+    const total = currentBlock ? blockTimes(currentBlock).seconds : 0
+    return is("paused") && total > 0
+      ? 1 - state.context.secondsRemaining / total
+      : 0
+  }
+
   // Inside the pacing ring it's sized to fit; otherwise as it always was
   const visual = (size?: number) =>
     currentBlock?.type === "timer" ? (
@@ -93,6 +110,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
         currentSide={state.context.currentSide}
         size={size ?? 300}
         showButton={!pacedReps}
+        sideFraction={pacedReps ? sideFraction : undefined}
       />
     ) : null
 
@@ -111,37 +129,38 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
           <Heading fontWeight="thin" textAlign="center" as="h1">
             {program.name}
           </Heading>
-          <Menu placement="bottom-end" autoSelect={false} closeOnSelect={false}>
+          {/* Laid out like the program menu on the previous screen */}
+          <Menu>
             <MenuButton
               as={IconButton}
-              aria-label="Sound and screen"
-              variant="ghost"
-              icon={<AdjustmentsIcon boxSize={6} />}
+              aria-label="Options"
+              icon={<AdjustmentsIcon shifted={wakeLockEnabled} boxSize={6} />}
+              variant="outline"
             />
-            <MenuList minW="12rem">
-              <MenuOptionGroup
-                type="checkbox"
-                value={[
-                  ...(soundEnabled ? ["sound"] : []),
-                  ...(wakeLockEnabled ? ["wakeLock"] : []),
-                ]}
-              >
-                <MenuItemOption
-                  value="sound"
+            <MenuList>
+              <MenuGroup>
+                <MenuItem
+                  icon={<SpeakerIcon off={soundEnabled} boxSize={4} />}
                   onClick={() =>
                     send({ type: "SET_SOUND_ENABLED", enabled: !soundEnabled })
                   }
                 >
-                  Sound
-                </MenuItemOption>
-                <MenuItemOption
-                  value="wakeLock"
+                  {soundEnabled ? "Mute sound" : "Unmute sound"}
+                </MenuItem>
+                <MenuItem
+                  icon={wakeLockEnabled ? <UnlockIcon /> : <LockIcon />}
                   isDisabled={!wakeLockSupported}
                   onClick={toggleWakeLock}
                 >
-                  Keep screen on
-                </MenuItemOption>
-              </MenuOptionGroup>
+                  {wakeLockEnabled ? "Let screen sleep" : "Keep screen on"}
+                </MenuItem>
+              </MenuGroup>
+              <MenuDivider />
+              <MenuGroup>
+                <MenuItem onClick={openSettingsModal} icon={<SettingsIcon />}>
+                  Settings
+                </MenuItem>
+              </MenuGroup>
             </MenuList>
           </Menu>
         </>
@@ -205,8 +224,9 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
         direction="column"
         justifyContent="space-evenly"
         flex={1}
-        gap={12}
-        p={8}
+        gap={6}
+        px={8}
+        py={4}
         position="relative"
       >
         {currentBlock && isValid ? (

@@ -223,6 +223,7 @@ const Page = () => {
                 ? [
                     <TimerScreen
                       key="timer"
+                      openSettingsModal={onOpen}
                       goBack={() => {
                         history.go(-1)
                         setSlideIndex(1)
