@@ -69,7 +69,8 @@ import NotesModal from "@/components/NotesModal"
 
 import CardButton from "@/components/CardButton"
 import CategoryButton from "@/components/CategoryButton"
-import TrackingButton from "@/components/TrackingButton"
+import TargetButton from "@/components/TargetButton"
+import ColourButton from "@/components/ColourButton"
 import ProgramLink from "@/components/ProgramLink"
 import PacingFields from "@/components/PacingFields"
 import { ChipTab } from "@/components/Chip"
@@ -659,13 +660,28 @@ const ConfigScreen = ({
                 category,
               })
             }
-          />
-          <TrackingButton
-            program={program}
-            onChange={tracking =>
-              send({ type: "UPDATE_PROGRAM_TRACKING", tracking })
+            trackCategory={!!program.trackCategory}
+            onTrackCategoryChange={on =>
+              send({
+                type: "UPDATE_PROGRAM_TRACKING",
+                tracking: { trackCategory: on || undefined },
+              })
             }
           />
+          <Flex gap={2} align="center">
+            <TargetButton
+              program={program}
+              onChange={tracking =>
+                send({ type: "UPDATE_PROGRAM_TRACKING", tracking })
+              }
+            />
+            <ColourButton
+              value={program.color}
+              onChange={color =>
+                send({ type: "UPDATE_PROGRAM_TRACKING", tracking: { color } })
+              }
+            />
+          </Flex>
           <DndContext
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}

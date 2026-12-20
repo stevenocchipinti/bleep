@@ -11,21 +11,28 @@ import {
   Flex,
   InputGroup,
   InputRightElement,
+  useToast,
 } from "@chakra-ui/react"
-import { FolderIcon, ArchiveIcon } from "./icons"
+import { FolderIcon, ArchiveIcon, StackIcon } from "./icons"
 import { onTouch } from "lib/touchHover"
 
 interface CategoryButtonProps {
   value?: string
   onChange: (category: string) => void
   allCategories: string[]
+  /** Whether doing any program in the category counts towards this one. */
+  trackCategory?: boolean
+  onTrackCategoryChange?: (trackCategory: boolean) => void
 }
 
 const CategoryButton = ({
   value = "",
   onChange,
   allCategories,
+  trackCategory = false,
+  onTrackCategoryChange,
 }: CategoryButtonProps) => {
+  const toast = useToast()
   const [isExpanded, setIsExpanded] = useState(false)
   const [inputValue, setInputValue] = useState(value)
   const [showSuggestions, setShowSuggestions] = useState(false)
@@ -130,6 +137,23 @@ const CategoryButton = ({
   }
 
   const isArchived = value === "Archive"
+
+  const handleTrackCategoryClick = () => {
+    const next = !trackCategory
+    onTrackCategoryChange?.(next)
+    toast.closeAll()
+    toast({
+      status: "info",
+      title: next
+        ? "Counting the whole category"
+        : "Counting just this program",
+      description: next
+        ? `Doing any program in “${value}” counts towards this one.`
+        : undefined,
+      duration: 3000,
+      position: "bottom",
+    })
+  }
 
   return (
     <FormControl>
@@ -267,6 +291,18 @@ const CategoryButton = ({
             </Box>
           </Box>
         </Box>
+
+        {value && onTrackCategoryChange && (
+          <IconButton
+            aria-label="Count the whole category"
+            aria-pressed={trackCategory}
+            icon={<StackIcon boxSize={5} />}
+            variant={trackCategory ? "solid" : "outline"}
+            colorScheme={trackCategory ? "teal" : undefined}
+            onClick={handleTrackCategoryClick}
+            flexShrink={0}
+          />
+        )}
 
         <IconButton
           aria-label="Archive"
