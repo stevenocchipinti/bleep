@@ -4,7 +4,6 @@ import { ArrowBackIcon, ChevronDownIcon } from "@chakra-ui/icons"
 import {
   Button,
   Flex,
-  GridItem,
   Heading,
   IconButton,
   Menu,
@@ -13,6 +12,7 @@ import {
   MenuList,
   MenuOptionGroup,
   Text,
+  useToast,
 } from "@chakra-ui/react"
 
 import breathingMachine, {
@@ -29,13 +29,7 @@ import {
 } from "lib/breathingPatterns"
 import { FooterButton, SwipeableChild } from "components/SwipeableView"
 import { Segment, SegmentedBar } from "components/SegmentedProgressBar"
-import {
-  CheckIcon,
-  PauseIcon,
-  PlayIcon,
-  StopIcon,
-  VibrateIcon,
-} from "components/icons"
+import { CheckIcon, PauseIcon, PlayIcon, VibrateIcon } from "components/icons"
 import { useTimerActor } from "lib/useTimerMachine"
 
 import BreathingCircle from "./BreathingCircle"
@@ -89,7 +83,6 @@ const BreathingSession = ({
   const paused = state.matches("paused")
   const complete = state.matches("complete")
   const status = running ? "running" : paused ? "paused" : "idle"
-  const canFinish = (running || paused) && isRecordableSession(state.context)
 
   const phaseKey = `${cycles}:${phaseIndex}`
 
@@ -108,6 +101,28 @@ const BreathingSession = ({
   const toggle = () =>
     send({ type: running ? "PAUSE" : paused ? "RESUME" : "START" })
 
+  const toast = useToast()
+
+  // Going back is how an active session ends, so say whether it was saved
+  const handleBack = () => {
+    if (running || paused) {
+      const saved = isRecordableSession(state.context)
+      toast.closeAll()
+      toast({
+        status: saved ? "success" : "info",
+        title: saved ? "Saved" : "Not saved",
+        description: saved
+          ? `${formatDuration(elapsedSeconds)} · ${cycles} ${
+              cycles === 1 ? "breath" : "breaths"
+            }`
+          : "Finish at least one full breath to save a session",
+        duration: 3000,
+        position: "bottom",
+      })
+    }
+    onBack()
+  }
+
   const { enableWakeLock, disableWakeLock } = useWakeLock()
 
   // Keep the screen awake while breathing
@@ -125,7 +140,7 @@ const BreathingSession = ({
         variant="ghost"
         icon={<ArrowBackIcon />}
         fontSize="xl"
-        onClick={onBack}
+        onClick={handleBack}
       />
       <Heading
         fontWeight="thin"
@@ -220,26 +235,14 @@ const BreathingSession = ({
         )
       }
       footer={
-        <>
-          <FooterButton
-            variant="ghost"
-            aria-label="Finish"
-            isDisabled={!canFinish}
-            onClick={() => send({ type: "FINISH" })}
-          >
-            <StopIcon maxH={7} />
-          </FooterButton>
-          <FooterButton
-            span={2}
-            variant="ghost"
-            aria-label={running ? "Pause" : paused ? "Resume" : "Start"}
-            onClick={toggle}
-          >
-            {running ? <PauseIcon maxH={7} /> : <PlayIcon maxH={7} />}
-          </FooterButton>
-          {/* Keeps play/pause centred */}
-          <GridItem />
-        </>
+        <FooterButton
+          span={4}
+          variant="ghost"
+          aria-label={running ? "Pause" : paused ? "Resume" : "Start"}
+          onClick={toggle}
+        >
+          {running ? <PauseIcon maxH={7} /> : <PlayIcon maxH={7} />}
+        </FooterButton>
       }
     >
       <Flex
