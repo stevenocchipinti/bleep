@@ -239,7 +239,10 @@ export const speakerFrom =
 
 export interface CurrentProgram {
   program: Program | null
+  /** Every block, as edited. */
   blocks: Block[]
+  /** The blocks a run goes through, which `currentBlockIndex` counts. */
+  activeBlocks: Block[]
   currentBlockIndex: number
   currentBlock: Block
   secondsRemaining: number
@@ -279,10 +282,13 @@ export const currentProgramFrom = (context: Context): CurrentProgram => {
   } = context
   const program = allPrograms.find(p => p.id === selectedProgramId) || null
   const blocks = program ? program.blocks : []
-  const currentBlock = blocks[currentBlockIndex]
+  // Switched off blocks are left out of a run
+  const activeBlocks = blocks.filter(b => !b.disabled)
+  const currentBlock = activeBlocks[currentBlockIndex]
   return {
     program,
     blocks,
+    activeBlocks,
     currentBlockIndex,
     currentBlock,
     secondsRemaining,
@@ -1044,8 +1050,12 @@ const timerMachine = createMachine(
       hasProgramSelected: ({ selectedProgramId }): boolean =>
         !!selectedProgramId,
       timerFinished: (context): boolean => {
-        const { program, blocks, secondsRemaining, currentBlockIndex } =
-          currentProgramFrom(context)
+        const {
+          program,
+          activeBlocks: blocks,
+          secondsRemaining,
+          currentBlockIndex,
+        } = currentProgramFrom(context)
         return (
           !!program &&
           secondsRemaining <= 0 &&
@@ -1053,8 +1063,12 @@ const timerMachine = createMachine(
         )
       },
       blockFinished: context => {
-        const { program, blocks, currentBlockIndex, secondsRemaining } =
-          currentProgramFrom(context)
+        const {
+          program,
+          activeBlocks: blocks,
+          currentBlockIndex,
+          secondsRemaining,
+        } = currentProgramFrom(context)
         return (
           !!program &&
           secondsRemaining <= 0 &&
@@ -1126,13 +1140,19 @@ const timerMachine = createMachine(
         return !!program && currentBlock.type === "message"
       },
       previousBlockAvailable: context => {
-        const { program, blocks, currentBlockIndex } =
-          currentProgramFrom(context)
+        const {
+          program,
+          activeBlocks: blocks,
+          currentBlockIndex,
+        } = currentProgramFrom(context)
         return !!program && blocks.length > 0 && currentBlockIndex > 0
       },
       nextBlockAvailable: context => {
-        const { program, blocks, currentBlockIndex } =
-          currentProgramFrom(context)
+        const {
+          program,
+          activeBlocks: blocks,
+          currentBlockIndex,
+        } = currentProgramFrom(context)
         return !!program && currentBlockIndex < blocks.length - 1
       },
       shouldSwitchSides: context => {
@@ -1180,46 +1200,52 @@ const timerMachine = createMachine(
       nextBlock: assign({
         currentBlockIndex: ({ currentBlockIndex }) => currentBlockIndex + 1,
         currentSide: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           const block = blocks[currentBlockIndex + 1]
           return startingSide(block)
         },
         leadSecondsRemaining: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           return blockTimes(blocks[currentBlockIndex + 1]).leadSeconds
         },
         secondsRemaining: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           return blockTimes(blocks[currentBlockIndex + 1]).seconds
         },
       }),
       previousBlock: assign({
         currentBlockIndex: ({ currentBlockIndex }) => currentBlockIndex - 1,
         currentSide: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           const block = blocks[currentBlockIndex - 1]
           return startingSide(block)
         },
         leadSecondsRemaining: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           return blockTimes(blocks[currentBlockIndex - 1]).leadSeconds
         },
         secondsRemaining: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           return blockTimes(blocks[currentBlockIndex - 1]).seconds
         },
       }),
       resetTimer: assign({
         currentBlockIndex: 0,
         currentSide: context => {
-          const { blocks } = currentProgramFrom(context)
+          const { activeBlocks: blocks } = currentProgramFrom(context)
           const block = blocks[0]
           return startingSide(block)
         },
         leadSecondsRemaining: context =>
-          blockTimes(currentProgramFrom(context).blocks[0]).leadSeconds,
+          blockTimes(currentProgramFrom(context).activeBlocks[0]).leadSeconds,
         secondsRemaining: context =>
-          blockTimes(currentProgramFrom(context).blocks[0]).seconds,
+          blockTimes(currentProgramFrom(context).activeBlocks[0]).seconds,
       }),
       switchSides: assign({
         currentSide: () => "right" as const,
@@ -1239,7 +1265,8 @@ const timerMachine = createMachine(
       }),
       resetRepCounter: assign({
         currentSide: context => {
-          const { blocks, currentBlockIndex } = currentProgramFrom(context)
+          const { activeBlocks: blocks, currentBlockIndex } =
+            currentProgramFrom(context)
           const nextBlock = blocks[currentBlockIndex + 1]
           return startingSide(nextBlock)
         },

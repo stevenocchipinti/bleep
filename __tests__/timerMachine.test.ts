@@ -1,5 +1,5 @@
 import { interpret } from "xstate"
-import timerMachine from "lib/timerMachine"
+import timerMachine, { currentProgramFrom } from "lib/timerMachine"
 import { ProgramSchema } from "lib/types"
 
 jest.mock("lib/audio", () => ({
@@ -120,6 +120,36 @@ describe("timerMachine NEXT on an each-side block", () => {
     service.send({ type: "NEXT" })
     service.send({ type: "PREVIOUS" })
     expect(position(service)).toEqual({ block: 0, side: "left" })
+
+    service.stop()
+  })
+})
+
+describe("timerMachine with switched off blocks", () => {
+  it("skips them when running through the program", async () => {
+    const program = ProgramSchema.parse({
+      name: "Some switched off",
+      blocks: [
+        { type: "pause", name: "First", reps: 1 },
+        { type: "pause", name: "Off", reps: 1, disabled: true },
+        { type: "pause", name: "Last", reps: 1 },
+      ],
+    })
+    const service = interpret(
+      timerMachine.withConfig({
+        services: { loadData: () => Promise.resolve([program]) },
+      }),
+    ).start()
+    await new Promise(r => setTimeout(r, 0))
+    service.send({ type: "SELECT_PROGRAM", id: program.id })
+
+    const current = () => currentProgramFrom(service.getSnapshot().context)
+    expect(current().currentBlock.name).toBe("First")
+    expect(current().activeBlocks.map(b => b.name)).toEqual(["First", "Last"])
+
+    service.send({ type: "NEXT" })
+    expect(current().currentBlock.name).toBe("Last")
+    expect(service.getSnapshot().can({ type: "NEXT" })).toBe(false)
 
     service.stop()
   })

@@ -82,7 +82,8 @@ const SegmentedProgressBar = () => {
   const { state, is } = useTimerActor()
   const isRunning = is("running")
   const isPacingReps = is("Pacing reps")
-  const { program, currentBlockIndex } = currentProgramFrom(state.context)
+  const { program, activeBlocks, currentBlockIndex, currentBlock } =
+    currentProgramFrom(state.context)
   const { percentageLeft } = useProgress()
   const currentFillRef = useRef<HTMLDivElement>(null)
 
@@ -91,7 +92,6 @@ const SegmentedProgressBar = () => {
     left => ({ transform: `scaleX(${1 - left})` }),
   )
 
-  const currentBlock = program?.blocks[currentBlockIndex]
   // Paced reps have a known length, so they fill up like a timer does
   const pacedReps =
     currentBlock?.type === "reps" && tempoOf(currentBlock) ? currentBlock : null
@@ -124,7 +124,8 @@ const SegmentedProgressBar = () => {
 
   if (!program) return null
 
-  const { blocks } = program
+  // One segment per block the run goes through, as switched off ones are skipped
+  const blocks = activeBlocks
 
   const timerBlocks = blocks.filter(
     block => block.type === "timer",

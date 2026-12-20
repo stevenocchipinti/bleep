@@ -319,7 +319,8 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
         onSave={notes => {
           send({
             type: "UPDATE_BLOCK_NOTES",
-            index: currentBlockIndex,
+            // Notes are saved against the block's place in the whole program
+            index: program.blocks.findIndex(b => b.id === currentBlock?.id),
             notes,
           })
         }}
