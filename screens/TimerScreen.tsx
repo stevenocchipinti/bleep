@@ -2,8 +2,20 @@ import { useEffect, useState } from "react"
 import CircularProgressBar from "components/CircularProgressBar"
 import ContinueButton from "components/ContinueButton"
 import { SwipeableChild, FooterButton } from "components/SwipeableView"
-import { ArrowBackIcon, LockIcon, UnlockIcon } from "@chakra-ui/icons"
-import { IconButton, Heading, Text, Flex, Box, Button } from "@chakra-ui/react"
+import { ArrowBackIcon } from "@chakra-ui/icons"
+import {
+  IconButton,
+  Heading,
+  Text,
+  Flex,
+  Box,
+  Button,
+  Menu,
+  MenuButton,
+  MenuItemOption,
+  MenuList,
+  MenuOptionGroup,
+} from "@chakra-ui/react"
 
 import { Block, ProgramSchema } from "lib/types"
 import useWakeLock from "lib/useWakeLock"
@@ -16,8 +28,9 @@ import {
   FastForwardIcon,
   ExclamationIcon,
   NotesIcon,
+  AdjustmentsIcon,
 } from "components/icons"
-import { currentProgramFrom, isEachSide } from "lib/timerMachine"
+import { blockTimes, currentProgramFrom, isEachSide } from "lib/timerMachine"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
 import PacingRing from "components/PacingRing"
@@ -60,6 +73,9 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
   const currentBlock: Block | null =
     blocks.length > 0 ? blocks[currentBlockIndex] : null
   const tempo = tempoOf(currentBlock)
+  // Paced reps move on by themselves, so there's nothing to continue
+  const pacedReps = currentBlock?.type === "reps" && !!tempo
+  const soundEnabled = state.context.settings.soundEnabled
 
   // Inside the pacing ring it's sized to fit; otherwise as it always was
   const visual = (size?: number) =>
@@ -76,6 +92,7 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
         showSideIndicators={isEachSide(currentBlock)}
         currentSide={state.context.currentSide}
         size={size ?? 300}
+        showButton={!pacedReps}
       />
     ) : null
 
@@ -94,14 +111,39 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
           <Heading fontWeight="thin" textAlign="center" as="h1">
             {program.name}
           </Heading>
-          <IconButton
-            isDisabled={!wakeLockSupported}
-            colorScheme={wakeLockEnabled ? "red" : "green"}
-            aria-label="Wake lock"
-            variant="outline"
-            icon={wakeLockEnabled ? <LockIcon /> : <UnlockIcon />}
-            onClick={toggleWakeLock}
-          />
+          <Menu placement="bottom-end" autoSelect={false} closeOnSelect={false}>
+            <MenuButton
+              as={IconButton}
+              aria-label="Sound and screen"
+              variant="ghost"
+              icon={<AdjustmentsIcon boxSize={6} />}
+            />
+            <MenuList minW="12rem">
+              <MenuOptionGroup
+                type="checkbox"
+                value={[
+                  ...(soundEnabled ? ["sound"] : []),
+                  ...(wakeLockEnabled ? ["wakeLock"] : []),
+                ]}
+              >
+                <MenuItemOption
+                  value="sound"
+                  onClick={() =>
+                    send({ type: "SET_SOUND_ENABLED", enabled: !soundEnabled })
+                  }
+                >
+                  Sound
+                </MenuItemOption>
+                <MenuItemOption
+                  value="wakeLock"
+                  isDisabled={!wakeLockSupported}
+                  onClick={toggleWakeLock}
+                >
+                  Keep screen on
+                </MenuItemOption>
+              </MenuOptionGroup>
+            </MenuList>
+          </Menu>
         </>
       }
       showProgress
@@ -172,7 +214,15 @@ const TimerScreen = ({ goBack }: TimerScreenProps) => {
             {tempo ? (
               <PacingRing
                 tempo={tempo}
+                reps={currentBlock.type === "reps" ? currentBlock.reps : null}
                 active={isRunning}
+                pausedAt={
+                  is("paused")
+                    ? blockTimes(currentBlock).seconds -
+                      state.context.secondsRemaining
+                    : null
+                }
+                labelInside={pacedReps}
                 countIn={
                   is("Annoucing starting in") || is("Announcing countdown")
                     ? state.context.leadSecondsRemaining

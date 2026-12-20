@@ -12,20 +12,24 @@ interface ContinueButtonProps {
   currentSide?: "left" | "right" | null
   /** Size of the button/ring in pixels. Defaults to 300px. */
   size?: number
+  /**
+   * Whether to show the button itself. Paced reps move on by themselves, so
+   * they only show the side indicators.
+   */
+  showButton?: boolean
 }
 
 const ContinueButton = ({
   showSideIndicators = false,
   currentSide = null,
   size = 300,
+  showButton = true,
 }: ContinueButtonProps) => {
   const { state, send, is } = useTimerActor()
 
-  // The sequence has been initiated if currentSide is not null
-  const sequenceStarted = currentSide !== null
-
-  // Whether we're waiting for user input (after announcement)
-  const awaitingInput = is("Awaiting continue") || is("Pacing reps")
+  // The sequence is under way (or paused) once the timer has started on it,
+  // so the side lights up as it's announced and stays lit while paused
+  const sequenceStarted = currentSide !== null && !is("stopped")
 
   // Determine the state for each side indicator
   const getIndicatorState = (
@@ -42,20 +46,11 @@ const ContinueButton = ({
       if (currentSide === "right") {
         return "completed"
       }
-      // Left is active only after announcement completes and we're on left side
-      if (currentSide === "left" && awaitingInput) {
-        return "active"
-      }
     }
 
-    // Right side logic
-    if (side === "right") {
-      // Right becomes active only after announcement completes and we're on right side
-      if (currentSide === "right" && awaitingInput) {
-        return "active"
-      }
-      // Otherwise right stays empty until it becomes active
-      // (Don't show completed during announcement)
+    // A side is active from when it's announced until it's done
+    if (currentSide === side) {
+      return "active"
     }
 
     // Default: empty
@@ -98,7 +93,7 @@ const ContinueButton = ({
   )
 
   if (!showSideIndicators) {
-    return button
+    return showButton ? button : null
   }
 
   return (
@@ -127,7 +122,7 @@ const ContinueButton = ({
       />
 
       {/* Continue button centered inside the ring */}
-      {button}
+      {showButton && button}
     </Box>
   )
 }

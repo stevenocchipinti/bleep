@@ -68,6 +68,63 @@ describe("timerMachine each-side pause flow", () => {
   })
 })
 
+describe("timerMachine NEXT on an each-side block", () => {
+  const program = ProgramSchema.parse({
+    name: "Each side program",
+    blocks: [
+      { type: "reps", name: "Side plank", reps: 10, sequence: "each side" },
+      { type: "message", name: "Rest", message: "Take a breather" },
+    ],
+  })
+
+  const startService = async () => {
+    const service = interpret(
+      timerMachine.withConfig({
+        services: { loadData: () => Promise.resolve([program]) },
+      }),
+    ).start()
+    await new Promise(r => setTimeout(r, 0))
+    service.send({ type: "SELECT_PROGRAM", id: program.id })
+    return service
+  }
+
+  const position = (service: any) => ({
+    block: service.getSnapshot().context.currentBlockIndex,
+    side: service.getSnapshot().context.currentSide,
+  })
+
+  it.each([
+    ["stopped", () => {}],
+    ["running", (service: any) => service.send({ type: "START" })],
+    [
+      "paused",
+      (service: any) => {
+        service.send({ type: "START" })
+        service.send({ type: "PAUSE" })
+      },
+    ],
+  ])("skips between sides before blocks, when %s", async (_, setUp) => {
+    const service = await startService()
+    setUp(service)
+    expect(position(service)).toEqual({ block: 0, side: "left" })
+
+    service.send({ type: "NEXT" })
+    expect(position(service)).toEqual({ block: 0, side: "right" })
+
+    service.send({ type: "NEXT" })
+    expect(position(service)).toEqual({ block: 1, side: null })
+
+    service.send({ type: "PREVIOUS" })
+    expect(position(service)).toEqual({ block: 0, side: "left" })
+
+    service.send({ type: "NEXT" })
+    service.send({ type: "PREVIOUS" })
+    expect(position(service)).toEqual({ block: 0, side: "left" })
+
+    service.stop()
+  })
+})
+
 // Helper to wait until a mocked function has been called N times
 function waitForMockCall(getMock: () => any, calls = 1, timeout = 2000) {
   return new Promise<void>((resolve, reject) => {

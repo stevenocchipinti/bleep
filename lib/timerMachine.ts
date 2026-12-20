@@ -20,7 +20,13 @@ import type {
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
 import { completionsToday, dailyGoal } from "./tracking"
-import { pacedSeconds, startPacing, stopPacing, tempoOf } from "./pacing"
+import {
+  pacedSeconds,
+  setPacingMuted,
+  startPacing,
+  stopPacing,
+  tempoOf,
+} from "./pacing"
 import {
   backUp,
   lostSome,
@@ -360,19 +366,37 @@ const timerMachine = createMachine(
                         cond: "isValid",
                       },
 
-                      PREVIOUS: {
-                        cond: "previousBlockAvailable",
-                        target: "stopped",
-                        internal: true,
-                        actions: "previousBlock",
-                      },
+                      // On the second side of an each side block, go back to the first
+                      PREVIOUS: [
+                        {
+                          target: "stopped",
+                          cond: "onSecondSide",
+                          actions: "switchToFirstSide",
+                          internal: true,
+                        },
+                        {
+                          cond: "previousBlockAvailable",
+                          target: "stopped",
+                          internal: true,
+                          actions: "previousBlock",
+                        },
+                      ],
 
-                      NEXT: {
-                        cond: "nextBlockAvailable",
-                        target: "stopped",
-                        internal: true,
-                        actions: "nextBlock",
-                      },
+                      // On the first side of an each side block, skip to the other side
+                      NEXT: [
+                        {
+                          target: "stopped",
+                          cond: "shouldSwitchSides",
+                          actions: "switchSides",
+                          internal: true,
+                        },
+                        {
+                          cond: "nextBlockAvailable",
+                          target: "stopped",
+                          internal: true,
+                          actions: "nextBlock",
+                        },
+                      ],
                     },
 
                     entry: ["resetTimer", "stopTalking"],
@@ -473,19 +497,37 @@ const timerMachine = createMachine(
                         target: "stopped",
                       },
 
-                      PREVIOUS: {
-                        target: "running",
-                        cond: "previousBlockAvailable",
-                        actions: "previousBlock",
-                        internal: true,
-                      },
+                      // On the second side of an each side block, go back to the first
+                      PREVIOUS: [
+                        {
+                          target: "running",
+                          cond: "onSecondSide",
+                          actions: "switchToFirstSide",
+                          internal: true,
+                        },
+                        {
+                          target: "running",
+                          cond: "previousBlockAvailable",
+                          actions: "previousBlock",
+                          internal: true,
+                        },
+                      ],
 
-                      NEXT: {
-                        target: "running",
-                        cond: "nextBlockAvailable",
-                        actions: "nextBlock",
-                        internal: true,
-                      },
+                      // On the first side of an each side block, skip to the other side
+                      NEXT: [
+                        {
+                          target: "running",
+                          cond: "shouldSwitchSides",
+                          actions: "switchSides",
+                          internal: true,
+                        },
+                        {
+                          target: "running",
+                          cond: "nextBlockAvailable",
+                          actions: "nextBlock",
+                          internal: true,
+                        },
+                      ],
                     },
 
                     states: {
@@ -682,17 +724,30 @@ const timerMachine = createMachine(
                       RESET: "stopped",
                       START: "running",
 
-                      NEXT: {
-                        target: "stopped",
-                        cond: "nextBlockAvailable",
-                        actions: "nextBlock",
-                      },
+                      // Stays paused, as going to "stopped" would reset to the
+                      // first block. On the first side of an each side block,
+                      // skips to the other side.
+                      NEXT: [
+                        {
+                          cond: "shouldSwitchSides",
+                          actions: "switchSides",
+                        },
+                        {
+                          cond: "nextBlockAvailable",
+                          actions: "nextBlock",
+                        },
+                      ],
 
-                      PREVIOUS: {
-                        target: "stopped",
-                        cond: "previousBlockAvailable",
-                        actions: "previousBlock",
-                      },
+                      PREVIOUS: [
+                        {
+                          cond: "onSecondSide",
+                          actions: "switchToFirstSide",
+                        },
+                        {
+                          cond: "previousBlockAvailable",
+                          actions: "previousBlock",
+                        },
+                      ],
                     },
                   },
                 },
@@ -778,7 +833,7 @@ const timerMachine = createMachine(
 
               SET_SOUND_ENABLED: {
                 target: "saving settings",
-                actions: "setSoundEnabled",
+                actions: ["setSoundEnabled", "applySoundEnabled"],
               },
 
               SET_PACING_SOUND: {
@@ -1089,6 +1144,9 @@ const timerMachine = createMachine(
         }
         return false
       },
+      onSecondSide: context =>
+        isEachSide(currentProgramFrom(context).currentBlock) &&
+        context.currentSide === "right",
       isValid: context => {
         const { program } = currentProgramFrom(context)
         return !!program && ProgramSchema.safeParse(program).success
@@ -1166,6 +1224,14 @@ const timerMachine = createMachine(
       switchSides: assign({
         currentSide: () => "right" as const,
         // A paced block runs (and counts in) again for the second side
+        leadSecondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).currentBlock).leadSeconds,
+        secondsRemaining: context =>
+          blockTimes(currentProgramFrom(context).currentBlock).seconds,
+      }),
+      switchToFirstSide: assign({
+        currentSide: () => "left" as const,
+        // Starts the block over, counting in again
         leadSecondsRemaining: context =>
           blockTimes(currentProgramFrom(context).currentBlock).leadSeconds,
         secondsRemaining: context =>
@@ -1365,6 +1431,12 @@ const timerMachine = createMachine(
       setSoundEnabled: immerAssign((context, event: SetSoundEnabledEvent) => {
         context.settings.soundEnabled = event.enabled
       }),
+      // Takes effect straight away, mid-set included
+      applySoundEnabled: (_, event) => {
+        const { enabled } = event as SetSoundEnabledEvent
+        setPacingMuted(!enabled)
+        if (!enabled) speechSynthesis.cancel()
+      },
       setPacingSound: immerAssign((context, event: SetPacingSoundEvent) => {
         context.settings.pacingSound = event.sound
       }),

@@ -105,6 +105,7 @@ interface Session {
   tempo: Tempo
   reps: number | null
   sound: PacingSound
+  muted: boolean
   /** Audio clock time of the set's start (0s into the first rep). */
   startAt: number
   scheduledUntil: number
@@ -270,10 +271,9 @@ const sounds: Record<
       s.timers.push(
         setTimeout(
           () => {
-            if (!("speechSynthesis" in window)) return
+            if (s.muted || !("speechSynthesis" in window)) return
             const u = new SpeechSynthesisUtterance(text)
             u.rate = 1.35
-            u.volume = s.master.gain.value > 0 ? 1 : 0
             speechSynthesis.speak(u)
           },
           Math.max(0, delay),
@@ -324,8 +324,17 @@ export interface StartPacingOptions {
   offset?: number
 }
 
+export interface PacingClock {
+  tempo: Tempo
+  reps: number | null
+  /** performance.now() time, in seconds, of the set's start. */
+  start: number
+}
+
 /** The paced set on screen, timed by the page clock so it works without audio. */
-let clock: { tempo: Tempo; reps: number | null; start: number } | null = null
+let clock: PacingClock | null = null
+/** Muting applies to the set under way, and to sets started before audio is. */
+let mutedNow = false
 
 const now = () => performance.now() / 1000
 
@@ -340,6 +349,7 @@ export const startPacing = ({
   if (repSeconds(tempo) <= 0) return
   const set = { tempo, reps, start: now() + 0.05 - offset }
   clock = set
+  mutedNow = muted
 
   const ctx = audioContext()
   if (!ctx) return
@@ -350,7 +360,7 @@ export const startPacing = ({
     .then(() => {
       if (clock !== set || ctx.state !== "running") return
       const master = ctx.createGain()
-      master.gain.value = muted ? 0 : 1
+      master.gain.value = mutedNow ? 0 : 1
       master.connect(ctx.destination)
 
       // Pick up where the timer is; cues start from the next phase
@@ -359,7 +369,8 @@ export const startPacing = ({
         ctx,
         tempo,
         reps,
-        sound: muted ? "glide" : sound,
+        sound,
+        muted: mutedNow,
         startAt: ctx.currentTime - elapsed,
         scheduledUntil: Math.max(0, elapsed),
         master,
@@ -396,6 +407,22 @@ export const stopPacing = () => {
     s.master.disconnect()
   }, 200)
 }
+
+/** Mute or unmute the paced set under way, without losing its place. */
+export const setPacingMuted = (muted: boolean) => {
+  mutedNow = muted
+  const s = session
+  if (!s) return
+  s.muted = muted
+  const t = s.ctx.currentTime
+  s.master.gain.cancelScheduledValues(t)
+  s.master.gain.setTargetAtTime(muted ? 0 : 1, t, 0.02)
+  if (muted && s.sound === "voice" && "speechSynthesis" in window)
+    speechSynthesis.cancel()
+}
+
+/** The current paced set's timing, or null when nothing is being paced. */
+export const currentPacingClock = (): PacingClock | null => clock
 
 /** Where the current paced set is, or null when nothing is being paced. */
 export const currentPacing = (): PacingPosition | null =>
