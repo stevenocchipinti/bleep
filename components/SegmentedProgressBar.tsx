@@ -42,6 +42,9 @@ export const SegmentedBar = ({
         h="2px"
       >
         <Box
+          // A new element once it stops being the current segment, so any
+          // fill animated onto it directly can't linger after a skip
+          key={fillRef?.index === index ? "current" : "fill"}
           ref={fillRef?.index === index ? fillRef.ref : undefined}
           position="absolute"
           inset={0}
