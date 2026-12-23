@@ -1,5 +1,5 @@
 import { useRef } from "react"
-import { useTheme } from "@chakra-ui/react"
+import { Text, useTheme } from "@chakra-ui/react"
 
 import { CircularProgressbar, buildStyles } from "react-circular-progressbar"
 import "react-circular-progressbar/dist/styles.css"
@@ -141,7 +141,12 @@ const TrailCover = ({ half }: { half: (typeof HALVES)[number] }) => {
   )
 }
 
-const CircularProgressBar = () => {
+interface CircularProgressBarProps {
+  /** Shown in the gap at the bottom of the ring. */
+  label?: string
+}
+
+const CircularProgressBar = ({ label }: CircularProgressBarProps) => {
   const { state } = useTimerActor()
   const { program } = currentProgramFrom(state.context)
   const { text } = useProgress()
@@ -177,6 +182,21 @@ const CircularProgressBar = () => {
       {HALVES.map(half => (
         <TrailCover key={half.start} half={half} />
       ))}
+
+      {label && (
+        <Text
+          position="absolute"
+          insetX={0}
+          bottom={0}
+          textAlign="center"
+          // Relative to the ring, whose container this is in
+          fontSize="clamp(0.875rem, 6cqi, 1.25rem)"
+          color="gray.300"
+          sx={{ fontVariantNumeric: "tabular-nums" }}
+        >
+          {label}
+        </Text>
+      )}
     </div>
   )
 }

@@ -1,8 +1,7 @@
 import { Ref, useEffect, useRef } from "react"
 import { Box, Flex, keyframes } from "@chakra-ui/react"
-import { TimerBlock } from "lib/types"
 import { useTimerActor } from "lib/useTimerMachine"
-import { blockTimes, currentProgramFrom } from "lib/timerMachine"
+import { blockTimes, currentProgramFrom, isTimed } from "lib/timerMachine"
 import { currentPacingFraction, tempoOf } from "lib/pacing"
 import { useBlockAnimation, useProgress } from "./useProgress"
 
@@ -127,34 +126,32 @@ const SegmentedProgressBar = () => {
   // One segment per block the run goes through, as switched off ones are skipped
   const blocks = activeBlocks
 
-  const timerBlocks = blocks.filter(
-    block => block.type === "timer",
-  ) as TimerBlock[]
+  const timedBlocks = blocks.filter(isTimed)
 
   const averageBlockSeconds =
-    timerBlocks.reduce((acc, block) => acc + block.seconds, 0) /
-    timerBlocks.length
+    timedBlocks.reduce((acc, block) => acc + block.seconds, 0) /
+    timedBlocks.length
 
   const progressBarData: Segment[] = blocks.map((block, index) => {
     let percentDone = 0
     if (currentBlockIndex === index) {
-      percentDone =
-        block.type === "timer"
-          ? 1 - percentageLeft
-          : pacedReps
-            ? pacedFraction()
-            : 0
+      percentDone = isTimed(block)
+        ? 1 - percentageLeft
+        : pacedReps
+          ? pacedFraction()
+          : 0
     } else {
       percentDone = currentBlockIndex > index ? 1 : 0
     }
 
     return {
-      width: block.type === "timer" ? block.seconds || 0 : averageBlockSeconds,
+      width: isTimed(block) ? block.seconds || 0 : averageBlockSeconds,
       percentDone,
       indeterminate:
         isRunning &&
         currentBlockIndex === index &&
         (block.type === "pause" || block.type === "reps") &&
+        !isTimed(block) &&
         !pacedReps,
     }
   })

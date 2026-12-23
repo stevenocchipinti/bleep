@@ -30,14 +30,14 @@ Every block has:
 
 Block types:
 
-- "timer": counts down. Needs "seconds" (whole number, at least 1). Optional "leadSeconds" (default 3): a get-ready countdown before the timer starts; use 0 to start straight away, e.g. for rest after an exercise.
+- "timer": counts down. Needs "seconds" (whole number, at least 1). Optional "leadSeconds" (default 3): a get-ready countdown before the timer starts; use 0 to start straight away.
 - "reps": a set of reps that waits for me to tap Continue. Needs "reps" (whole number). Optional "sequence": "once" (default) or "each side" for one-sided exercises, which runs the reps for the left side then the right.
-- "pause": waits for me to tap Continue, e.g. to set up equipment or for untimed holds.
+- "pause": waits for me to tap Continue, e.g. to set up equipment or for untimed holds. With optional "seconds" (whole number, at least 1) it's a timed rest instead: it counts down while showing and announcing the next exercise, so don't announce what's next yourself, then moves on.
 - "message": reads out "message" (string, required) then moves on, e.g. an announcement like "Last round!".
 
-Optional "pacing" on timer, reps and pause blocks plays a rhythm to move to: { "enabled": true, "tempo": [lower, pause, lift, pause] } in seconds per phase, e.g. [3, 1, 1, 0] for a 3-1-1-0 tempo. A paced reps block moves on by itself once the reps are done. Only add pacing if I ask for a tempo.
+Optional "pacing" on timer, reps and pause blocks (not timed rests) plays a rhythm to move to: { "enabled": true, "tempo": [lower, pause, lift, pause] } in seconds per phase, e.g. [3, 1, 1, 0] for a 3-1-1-0 tempo. A paced reps block moves on by itself once the reps are done. Only add pacing if I ask for a tempo.
 
-There are no loops: write out each set and round as its own blocks, and add rest as a timer block named "Rest". Don't include "id" fields.
+There are no loops: write out each set and round as its own blocks, and add rest between them as "pause" blocks named "Rest" with "seconds". Don't include "id" fields.
 
 ## Example
 
@@ -48,12 +48,12 @@ There are no loops: write out each set and round as its own blocks, and add rest
   "blocks": [
     { "type": "message", "name": "Intro", "message": "Two rounds. Let's go!" },
     { "type": "reps", "name": "Squats", "reps": 15, "pacing": { "enabled": true, "tempo": [3, 1, 1, 0] } },
-    { "type": "timer", "name": "Rest", "seconds": 30, "leadSeconds": 0 },
+    { "type": "pause", "name": "Rest", "seconds": 30 },
     { "type": "reps", "name": "Push-ups", "reps": 10, "notes": "Keep elbows tucked" },
-    { "type": "timer", "name": "Rest", "seconds": 30, "leadSeconds": 0 },
+    { "type": "pause", "name": "Rest", "seconds": 30 },
     { "type": "message", "name": "Last round", "message": "Last round!" },
     { "type": "reps", "name": "Squats", "reps": 15, "pacing": { "enabled": true, "tempo": [3, 1, 1, 0] } },
-    { "type": "timer", "name": "Rest", "seconds": 30, "leadSeconds": 0 },
+    { "type": "pause", "name": "Rest", "seconds": 30 },
     { "type": "reps", "name": "Push-ups", "reps": 10, "notes": "Keep elbows tucked" },
     { "type": "reps", "name": "Side plank dips", "reps": 8, "sequence": "each side" },
     { "type": "timer", "name": "Plank", "seconds": 45 }

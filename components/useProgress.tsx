@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { useTimerActor } from "lib/useTimerMachine"
-import { currentProgramFrom } from "lib/timerMachine"
+import { currentProgramFrom, isTimed } from "lib/timerMachine"
+import { formatClock } from "lib/duration"
 import { Block } from "lib/types"
 
 // How far the animation may drift from the ticks before it's nudged back
@@ -16,13 +17,8 @@ export const useProgress = () => {
   const currentBlock: Block | null =
     blocks.length > 0 ? blocks[currentBlockIndex] : null
 
-  const totalSeconds = currentBlock?.type === "timer" ? currentBlock.seconds : 0
+  const totalSeconds = isTimed(currentBlock) ? currentBlock.seconds : 0
   const percentageLeft = totalSeconds > 0 ? secondsRemaining / totalSeconds : 0
-
-  const pad = (s: number) => String(s).padStart(2, "0")
-  const minutes = Math.floor(secondsRemaining / 60)
-  const seconds = secondsRemaining % 60
-  const text = minutes > 0 ? `${pad(minutes)}:${pad(seconds)}` : pad(seconds)
 
   return {
     percentageLeft,
@@ -30,7 +26,7 @@ export const useProgress = () => {
     secondsRemaining,
     currentBlockIndex,
     isCountingDown: is("counting down"),
-    text,
+    text: formatClock(secondsRemaining),
   }
 }
 

@@ -47,10 +47,16 @@ export const TimerBlockSchema = z.object({
   pacing: optionalPacing,
 })
 
-/** Waits for Continue. With pacing, keeps the tempo going until then. */
+/**
+ * Waits for Continue. With pacing, keeps the tempo going until then.
+ *
+ * With seconds, it's a rest instead: it counts down, showing the exercise that
+ * comes next, then moves on by itself. Any pacing is ignored.
+ */
 export const PauseBlockSchema = z.object({
   ...commonBlockProperties,
   type: z.literal("pause"),
+  seconds: z.number().positive().min(1).optional(),
   pacing: optionalPacing,
 })
 
@@ -75,8 +81,27 @@ export const MessageBlockSchema = z.object({
 /**
  * Reps used to be an optional field on pause blocks. Those are read as reps
  * blocks now, so saved programs and old share links keep working.
+ *
+ * Rests were briefly a type of their own, shown as "Rest" whatever their name.
  */
 const migrateBlock = (block: unknown) => {
+  if (
+    block &&
+    typeof block === "object" &&
+    "type" in block &&
+    block.type === "rest"
+  ) {
+    const seconds =
+      "seconds" in block && typeof block.seconds === "number"
+        ? block.seconds
+        : 0
+    return {
+      ...block,
+      type: "pause",
+      name: "Rest",
+      seconds: seconds >= 1 ? seconds : 60,
+    }
+  }
   if (
     block &&
     typeof block === "object" &&
@@ -178,3 +203,9 @@ export type Completion = z.infer<typeof CompletionSchema>
 export type AllCompletions = z.infer<typeof AllCompletionsSchema>
 export type Target = z.infer<typeof TargetSchema>
 export type ProgramColor = (typeof PROGRAM_COLORS)[number]
+
+/** Whether a pause moves on by itself after a set time, i.e. it's a rest. */
+export const isTimedPause = (
+  block?: Block | null,
+): block is PauseBlock & { seconds: number } =>
+  block?.type === "pause" && block.seconds !== undefined

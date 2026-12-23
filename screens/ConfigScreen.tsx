@@ -41,6 +41,7 @@ import {
   EditablePreview,
   EditableTextarea,
   FormErrorMessage,
+  FormHelperText,
   Box,
   InputGroup,
   InputRightElement,
@@ -57,6 +58,7 @@ import {
   MessageBlockSchema,
   ProgramSchema,
   Pacing,
+  isTimedPause,
 } from "lib/types"
 import { DragEndEvent } from "@dnd-kit/core"
 import lzString from "lz-string"
@@ -78,7 +80,7 @@ import { DurationInput } from "@/components/DurationInput"
 import { SwipeableChild, FooterButton } from "@/components/SwipeableView"
 import SegmentedControl from "@/components/SegmentedControl"
 import { useTimerActor } from "lib/useTimerMachine"
-import { currentProgramFrom, speakerFrom } from "lib/timerMachine"
+import { currentProgramFrom, isTimed, speakerFrom } from "lib/timerMachine"
 import { completionMatcher, completionsToday, dailyGoal } from "lib/tracking"
 import {
   ChatBubbleIcon,
@@ -698,6 +700,9 @@ const ConfigScreen = ({
               const onTypeChange = (typeIndex: number) => {
                 // Pacing carries over between the block types that have it
                 const pacing = "pacing" in block ? block.pacing : undefined
+                // So does how long it is, unless it still needs fixing
+                const seconds =
+                  isTimed(block) && block.seconds >= 1 ? block.seconds : null
                 const newBlocks: {
                   timer: TimerBlock
                   pause: PauseBlock
@@ -707,12 +712,16 @@ const ConfigScreen = ({
                   timer: TimerBlockSchema.parse({
                     type: "timer",
                     name: block.name || "New timer block",
-                    seconds: 30,
+                    seconds: seconds ?? 30,
                     pacing,
                   }),
                   pause: PauseBlockSchema.parse({
                     type: "pause",
                     name: block.name || "New pause block",
+                    // A paced timer is an exercise, so not a rest
+                    seconds: pacing?.enabled
+                      ? undefined
+                      : (seconds ?? undefined),
                     pacing,
                   }),
                   reps: RepsBlockSchema.parse({
@@ -760,16 +769,31 @@ const ConfigScreen = ({
               }
 
               const onSecondsChange = (newSeconds: number) => {
-                if (block.type === "timer" && newSeconds !== block.seconds)
+                if (isTimed(block) && newSeconds !== block.seconds)
                   debouncedSend({
                     type: "UPDATE_BLOCK",
                     index,
-                    block: {
-                      ...block,
-                      type: "timer",
-                      seconds: newSeconds,
-                    },
+                    block: { ...block, seconds: newSeconds },
                   })
+              }
+
+              const onContinueChange = (value: string) => {
+                const timed = value === "timed"
+                if (block.type !== "pause" || timed === isTimedPause(block))
+                  return
+                const unnamed = ["", "Untitled block", "New pause block"]
+                send({
+                  type: "UPDATE_BLOCK",
+                  index,
+                  block: {
+                    ...block,
+                    name:
+                      timed && unnamed.includes(block.name)
+                        ? "Rest"
+                        : block.name,
+                    seconds: timed ? 60 : undefined,
+                  },
+                })
               }
 
               const onRepsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -845,11 +869,12 @@ const ConfigScreen = ({
                   key={block.id}
                   id={block.id}
                   text={block.name}
-                  seconds={block.type === "timer" ? block.seconds : undefined}
+                  seconds={isTimed(block) ? block.seconds : undefined}
+                  timedPause={isTimedPause(block)}
                   reps={
                     block.type === "reps"
                       ? block.reps
-                      : block.type === "pause"
+                      : block.type === "pause" && !isTimedPause(block)
                         ? 0
                         : undefined
                   }
@@ -943,9 +968,7 @@ const ConfigScreen = ({
                           >
                             <FormLabel>Duration</FormLabel>
                             <DurationInput
-                              totalSeconds={
-                                block.type === "timer" ? block.seconds : 0
-                              }
+                              totalSeconds={isTimed(block) ? block.seconds : 0}
                               onChange={onSecondsChange}
                             />
                             <FormErrorMessage>
@@ -969,6 +992,8 @@ const ConfigScreen = ({
                         >
                           <FormLabel>Name</FormLabel>
                           <InputWithCustomPronunciation
+                            // Shows the name that setting a time can give it
+                            key={`${isTimedPause(block)}`}
                             defaultValue={block.name}
                             placeholder="Name"
                             onChange={onNameChange}
@@ -979,14 +1004,44 @@ const ConfigScreen = ({
                             {errors?.name?.join(" and ")}
                           </FormErrorMessage>
                         </FormControl>
-                        <PacingFields
-                          pacing={
-                            block.type === "pause" ? block.pacing : undefined
-                          }
-                          showLeadTime
-                          isDisabled={block.disabled}
-                          onChange={onPacingChange}
-                        />
+                        <FormControl isDisabled={block.disabled}>
+                          <FormLabel>Continue</FormLabel>
+                          <SegmentedControl
+                            value={isTimedPause(block) ? "timed" : "tap"}
+                            options={[
+                              { value: "tap", label: "when I tap" },
+                              { value: "timed", label: "after a set time" },
+                            ]}
+                            onChange={onContinueChange}
+                          />
+                        </FormControl>
+                        {isTimedPause(block) ? (
+                          <FormControl
+                            isDisabled={block.disabled}
+                            isInvalid={!!errors?.seconds}
+                          >
+                            <FormLabel>Duration</FormLabel>
+                            <DurationInput
+                              totalSeconds={block.seconds}
+                              onChange={onSecondsChange}
+                            />
+                            <FormHelperText>
+                              Shows the next exercise while you rest
+                            </FormHelperText>
+                            <FormErrorMessage>
+                              {errors?.seconds?.join(" and ")}
+                            </FormErrorMessage>
+                          </FormControl>
+                        ) : (
+                          <PacingFields
+                            pacing={
+                              block.type === "pause" ? block.pacing : undefined
+                            }
+                            showLeadTime
+                            isDisabled={block.disabled}
+                            onChange={onPacingChange}
+                          />
+                        )}
                       </FlexTabPanel>
 
                       <FlexTabPanel>

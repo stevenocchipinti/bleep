@@ -37,7 +37,15 @@ import {
   SpeakerIcon,
   AdjustmentsIcon,
 } from "components/icons"
-import { blockTimes, currentProgramFrom, isEachSide } from "lib/timerMachine"
+import {
+  blockTimes,
+  currentProgramFrom,
+  exerciseAfterPause,
+  hasLongLead,
+  isEachSide,
+  isTimed,
+} from "lib/timerMachine"
+import { formatClock } from "lib/duration"
 import { motion } from "framer-motion"
 import NotesModal from "components/NotesModal"
 import PacingRing from "components/PacingRing"
@@ -46,12 +54,27 @@ import { unlockAudio } from "lib/audio"
 
 const Body = motion(Flex)
 
+// Sized to the room there is: the column's width (cqi, as Body is a container)
+// and the window's height (dvh), which is short in split screen
+const fluid = {
+  heading: "clamp(1.75rem, min(15cqi, 6.5dvh), 3.75rem)",
+  // Container units follow the space, not the text, so long names start smaller
+  longHeading: "clamp(1.5rem, min(11cqi, 5dvh), 3rem)",
+  nextUp: "clamp(1.25rem, min(7.5cqi, 3.2dvh), 1.875rem)",
+  gap: "clamp(1rem, 3.5dvh, 2rem)",
+  ring: "clamp(8rem, 40dvh, 100%)",
+}
+
+const titleOf = (block: Block) =>
+  block.type === "reps" ? `${block.reps}⨯ ${block.name}` : block.name
+
 interface TimerScreenProps {
   goBack: () => void
   openSettingsModal: () => void
 }
 const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
   const [notesModalOpen, setNotesModalOpen] = useState(false)
+  const [notesOfNext, setNotesOfNext] = useState(false)
 
   const {
     wakeLockEnabled,
@@ -94,21 +117,39 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
       : 0
   }
 
+  const upNext = exerciseAfterPause({ activeBlocks: blocks, currentBlockIndex })
+  const notesBlock = notesOfNext && upNext ? upNext : currentBlock
+  const openNotes = (ofNext: boolean) => {
+    setNotesOfNext(ofNext)
+    setNotesModalOpen(true)
+  }
+
+  const { leadSecondsRemaining } = state.context
+  const timerLabel =
+    currentBlock &&
+    hasLongLead(currentBlock) &&
+    leadSecondsRemaining > 0 &&
+    !is("stopped")
+      ? `Starting in ${formatClock(leadSecondsRemaining)}`
+      : undefined
+
   // Inside the pacing ring it's sized to fit; otherwise as it always was
   const visual = (size?: number) =>
-    currentBlock?.type === "timer" ? (
+    isTimed(currentBlock) ? (
       size ? (
         <Box w={`${size}px`}>
           <CircularProgressBar />
         </Box>
       ) : (
-        <CircularProgressBar />
+        <Box w={fluid.ring} mx="auto" sx={{ containerType: "inline-size" }}>
+          <CircularProgressBar label={timerLabel} />
+        </Box>
       )
     ) : currentBlock?.type === "pause" || currentBlock?.type === "reps" ? (
       <ContinueButton
         showSideIndicators={isEachSide(currentBlock)}
         currentSide={state.context.currentSide}
-        size={size ?? 300}
+        size={size}
         showButton={!pacedReps}
         sideFraction={pacedReps ? sideFraction : undefined}
       />
@@ -228,6 +269,7 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
         px={8}
         py={4}
         position="relative"
+        sx={{ containerType: "inline-size" }}
       >
         {currentBlock && isValid ? (
           <>
@@ -255,17 +297,56 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
               visual()
             )}
 
-            <Heading
-              display="flex"
+            <Flex
+              direction="column"
               justifyContent="center"
               alignItems="center"
               flexGrow={1}
-              size="3xl"
+              gap={fluid.gap}
               textAlign="center"
             >
-              {currentBlock.type === "reps" && `${currentBlock.reps}⨯ `}
-              {currentBlock.name}
-            </Heading>
+              <Heading
+                size="3xl"
+                fontSize={
+                  upNext && currentBlock.name.length > 15
+                    ? fluid.longHeading
+                    : fluid.heading
+                }
+                sx={{ textWrap: "balance" }}
+                maxW="full"
+                overflowWrap="anywhere"
+              >
+                {titleOf(currentBlock)}
+              </Heading>
+              {upNext && (
+                <Box maxW="full">
+                  <Flex justifyContent="center" alignItems="center" gap={3}>
+                    <Text color="gray.400">Next up</Text>
+                    {upNext.notes && (
+                      <Button
+                        aria-label="View next exercise's notes"
+                        leftIcon={<NotesIcon />}
+                        onClick={() => openNotes(true)}
+                        variant="outline"
+                        size="xs"
+                      >
+                        Notes
+                      </Button>
+                    )}
+                  </Flex>
+                  <Text
+                    mt={1}
+                    fontSize={fluid.nextUp}
+                    sx={{ textWrap: "balance" }}
+                    fontWeight="semibold"
+                    lineHeight="short"
+                    overflowWrap="anywhere"
+                  >
+                    {titleOf(upNext)}
+                  </Text>
+                </Box>
+              )}
+            </Flex>
 
             {currentBlock.type === "message" && (
               <Text
@@ -299,7 +380,7 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
                 <Button
                   aria-label="View block notes"
                   leftIcon={<NotesIcon />}
-                  onClick={() => setNotesModalOpen(true)}
+                  onClick={() => openNotes(false)}
                   variant="outline"
                   size="sm"
                 >
@@ -315,16 +396,16 @@ const TimerScreen = ({ goBack, openSettingsModal }: TimerScreenProps) => {
       <NotesModal
         isOpen={notesModalOpen}
         onClose={() => setNotesModalOpen(false)}
-        notes={currentBlock?.notes}
+        notes={notesBlock?.notes}
         onSave={notes => {
           send({
             type: "UPDATE_BLOCK_NOTES",
             // Notes are saved against the block's place in the whole program
-            index: program.blocks.findIndex(b => b.id === currentBlock?.id),
+            index: program.blocks.findIndex(b => b.id === notesBlock?.id),
             notes,
           })
         }}
-        blockName={currentBlock?.name}
+        blockName={notesBlock?.name}
       />
     </SwipeableChild>
   )

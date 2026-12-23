@@ -10,7 +10,7 @@ interface ContinueButtonProps {
   showSideIndicators?: boolean
   /** Current side being performed (left or right). Only needed when showSideIndicators is true. */
   currentSide?: "left" | "right" | null
-  /** Size of the button/ring in pixels. Defaults to 300px. */
+  /** Size of the button/ring in pixels. Defaults to up to 300px, as fits. */
   size?: number
   /**
    * Whether to show the button itself. Paced reps move on by themselves, so
@@ -24,7 +24,7 @@ interface ContinueButtonProps {
 const ContinueButton = ({
   showSideIndicators = false,
   currentSide = null,
-  size = 300,
+  size,
   showButton = true,
   sideFraction,
 }: ContinueButtonProps) => {
@@ -60,7 +60,8 @@ const ContinueButton = ({
     return "empty"
   }
 
-  const ringSize = size
+  // What it's drawn at, which without a set size is scaled to the room there is
+  const ringSize = size ?? 300
   const strokeWidth = 10
   const buttonSize = ringSize - strokeWidth * 2 - 20 // gap between arc and button edge
   const gapAngle = 14
@@ -71,9 +72,9 @@ const ContinueButton = ({
       isDisabled={!state.can({ type: "CONTINUE" })}
       variant="unstyled"
       borderRadius="50%"
-      h={showSideIndicators ? `${buttonSize}px` : `${size}px`}
-      w={showSideIndicators ? `${buttonSize}px` : `${size}px`}
-      fontSize="3xl"
+      h={showSideIndicators ? `${(buttonSize / ringSize) * 100}%` : "100%"}
+      w={showSideIndicators ? `${(buttonSize / ringSize) * 100}%` : "100%"}
+      fontSize={size ? "3xl" : "clamp(1rem, 10cqi, 1.875rem)"}
       borderWidth={4}
       borderColor="teal.200"
       bgColor="teal.900"
@@ -87,25 +88,26 @@ const ContinueButton = ({
             left: "50%",
             transform: "translate(-50%, -50%)",
           }
-        : {
-            mx: "auto",
-          })}
+        : {})}
     >
       Continue
     </Button>
   )
 
+  const frame = {
+    position: "relative" as const,
+    mx: "auto",
+    w: size ? `${size}px` : "clamp(8rem, 40dvh, min(300px, 100%))",
+    flexShrink: 0,
+    sx: { aspectRatio: "1", containerType: "inline-size" },
+  }
+
   if (!showSideIndicators) {
-    return showButton ? button : null
+    return showButton ? <Box {...frame}>{button}</Box> : null
   }
 
   return (
-    <Box
-      position="relative"
-      mx="auto"
-      width={`${ringSize}px`}
-      height={`${ringSize}px`}
-    >
+    <Box {...frame}>
       {/* Left semi-circle arc */}
       <SemiCircleProgress
         side="left"

@@ -10,6 +10,7 @@ import {
   pacingPosition,
   repSeconds,
 } from "lib/pacing"
+import { formatClock } from "lib/duration"
 import type { Tempo } from "lib/types"
 
 /*
@@ -100,7 +101,10 @@ const describe = (
 ) => {
   if (!position && countIn !== null)
     return {
-      phase: countIn > 0 ? `Get ready · ${countIn}` : "Get ready",
+      phase:
+        countIn > 0
+          ? `Get ready · ${countIn < 60 ? countIn : formatClock(countIn)}`
+          : "Get ready",
       rep: formatTempo(tempo),
     }
   if (!position) return { phase: formatTempo(tempo), rep: "Tempo" }

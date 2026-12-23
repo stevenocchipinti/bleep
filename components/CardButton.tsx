@@ -19,6 +19,8 @@ interface CardButtonProps {
   id: string
   text: string
   seconds?: number
+  /** Whether those seconds are how long a pause lasts. */
+  timedPause?: boolean
   reps?: number
   sequence?: "once" | "each side"
   message?: boolean
@@ -43,6 +45,7 @@ const CardButton = ({
   id,
   text,
   seconds,
+  timedPause,
   reps,
   sequence,
   message,
@@ -104,7 +107,11 @@ const CardButton = ({
             <>
               {message === true && <MessageChip disabled={disabled} />}
               {typeof seconds === "number" && (
-                <TimerChip disabled={disabled} seconds={seconds} />
+                <TimerChip
+                  disabled={disabled}
+                  seconds={seconds}
+                  pause={timedPause}
+                />
               )}
               {typeof reps === "number" && (
                 <PauseChip

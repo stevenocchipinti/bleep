@@ -55,11 +55,18 @@ const MessageChip = ({ disabled }: { disabled?: boolean }) => (
   </Chip>
 )
 
-const TimerChip = (props: { seconds: number; disabled?: boolean }) => {
+const TimerChip = (props: {
+  seconds: number
+  /** Coloured as a pause, which can also have a set time. */
+  pause?: boolean
+  disabled?: boolean
+}) => {
   const minutes = Math.floor(props.seconds / 60)
   const seconds = props.seconds % 60
   return (
-    <Chip colorScheme={props.disabled ? "gray" : "blue"}>
+    <Chip
+      colorScheme={props.disabled ? "gray" : props.pause ? "purple" : "blue"}
+    >
       {[
         minutes > 0 ? `${minutes}m` : "",
         seconds > 0 ? `${seconds}s` : "",

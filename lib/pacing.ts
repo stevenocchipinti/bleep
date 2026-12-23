@@ -1,4 +1,5 @@
 import { audioContext } from "./audio"
+import { isTimedPause } from "./types"
 import type { Block, PacingSound, Tempo } from "./types"
 
 /*
@@ -21,7 +22,7 @@ export type PhaseKind = (typeof PHASES)[number]["kind"]
 
 /** The block's tempo, if it's paced and the tempo has any length. */
 export const tempoOf = (block?: Block | null): Tempo | null => {
-  if (!block || block.type === "message") return null
+  if (!block || block.type === "message" || isTimedPause(block)) return null
   const pacing = block.pacing
   if (!pacing?.enabled) return null
   return repSeconds(pacing.tempo) > 0 ? pacing.tempo : null

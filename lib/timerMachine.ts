@@ -9,16 +9,20 @@ import {
   ProgramSchema,
   SettingsSchema,
   CompletionSchema,
+  isTimedPause,
 } from "./types"
 import type {
   Block,
   Program,
+  PauseBlock,
+  TimerBlock,
   Settings,
   PacingSound,
   Completion,
   AllCompletions,
 } from "./types"
 import { playTone, speak as speakFn } from "./audio"
+import { spokenDuration } from "./duration"
 import { completionsToday, dailyGoal } from "./tracking"
 import {
   pacedSeconds,
@@ -237,6 +241,10 @@ export const speakerFrom =
       ? speakFn(text, settings.voiceURI || undefined)
       : Promise.resolve()
 
+/** Lead times longer than this only count the last few seconds aloud. */
+const LONG_LEAD_SECONDS = 5
+const SPOKEN_LEAD_SECONDS = 3
+
 export interface CurrentProgram {
   program: Program | null
   /** Every block, as edited. */
@@ -255,6 +263,7 @@ export interface CurrentProgram {
 export const blockTimes = (block?: Block) => {
   if (block?.type === "timer")
     return { seconds: block.seconds, leadSeconds: block.leadSeconds }
+  if (isTimedPause(block)) return { seconds: block.seconds, leadSeconds: 0 }
   const tempo = tempoOf(block)
   if ((block?.type === "pause" || block?.type === "reps") && tempo)
     return {
@@ -262,6 +271,37 @@ export const blockTimes = (block?: Block) => {
       leadSeconds: block.pacing?.leadSeconds ?? 0,
     }
   return { seconds: 0, leadSeconds: 0 }
+}
+
+/** Whether a block's lead time is long enough to wait through quietly. */
+export const hasLongLead = (block?: Block) =>
+  blockTimes(block).leadSeconds > LONG_LEAD_SECONDS
+
+/** Whether a block counts down a set time, then moves on. */
+export const isTimed = (
+  block?: Block | null,
+): block is TimerBlock | (PauseBlock & { seconds: number }) =>
+  block?.type === "timer" || isTimedPause(block)
+
+/** The exercise a timed pause leads up to, looking past any messages. */
+export const exerciseAfterPause = ({
+  activeBlocks,
+  currentBlockIndex,
+}: Pick<CurrentProgram, "activeBlocks" | "currentBlockIndex">) =>
+  isTimedPause(activeBlocks[currentBlockIndex])
+    ? activeBlocks
+        .slice(currentBlockIndex + 1)
+        .find(block => block.type !== "message" && !isTimedPause(block))
+    : undefined
+
+/** A block as it's read aloud, e.g. "Squats for 15 reps". */
+const spokenBlock = (block: Block, side?: "left" | "right" | null) => {
+  const name = block.pronunciation ?? block.name
+  if (block.type === "timer")
+    return `${name} for ${spokenDuration(block.seconds)}`
+  if (block.type !== "reps") return name
+  if (!isEachSide(block)) return `${name} for ${block.reps} reps`
+  return `${name} for ${block.reps} reps on ${side ? `the ${side}` : "each"} side`
 }
 
 /** Whether a block is done on the left, then the right. */
@@ -483,6 +523,8 @@ const timerMachine = createMachine(
                       },
 
                       saving: {
+                        // Every edit comes through here
+                        entry: "syncTimer",
                         invoke: {
                           src: "saveAllPrograms",
                           onDone: "Idle",
@@ -630,7 +672,7 @@ const timerMachine = createMachine(
                             },
                             {
                               target: "counting down",
-                              cond: "isTimerBlock",
+                              cond: "isTimedBlock",
                             },
                           ],
                         },
@@ -1123,15 +1165,16 @@ const timerMachine = createMachine(
           currentBlock.leadSeconds > 0
         )
       },
-      isTimerBlock: context => {
+      isTimedBlock: context => {
         const { program, currentBlock } = currentProgramFrom(context)
-        return !!program && currentBlock.type === "timer"
+        return !!program && isTimed(currentBlock)
       },
-      // Pause blocks, and reps blocks that aren't paced
+      // Pause blocks without a set time, and reps blocks that aren't paced
       awaitsContinue: context => {
         const { program, currentBlock } = currentProgramFrom(context)
         return (
           !!program &&
+          !isTimedPause(currentBlock) &&
           (currentBlock.type === "pause" || currentBlock.type === "reps")
         )
       },
@@ -1194,8 +1237,15 @@ const timerMachine = createMachine(
         if (secondsRemaining === 0) playTone(880, 0.8)
       },
       announceCountdown: context => {
+        const { currentBlock, leadSecondsRemaining } =
+          currentProgramFrom(context)
+        if (
+          hasLongLead(currentBlock) &&
+          leadSecondsRemaining > SPOKEN_LEAD_SECONDS
+        )
+          return
         const speak = speakerFrom(context)
-        speak(`${context.leadSecondsRemaining}`)
+        speak(`${leadSecondsRemaining}`)
       },
       nextBlock: assign({
         currentBlockIndex: ({ currentBlockIndex }) => currentBlockIndex + 1,
@@ -1246,6 +1296,21 @@ const timerMachine = createMachine(
           blockTimes(currentProgramFrom(context).activeBlocks[0]).leadSeconds,
         secondsRemaining: context =>
           blockTimes(currentProgramFrom(context).activeBlocks[0]).seconds,
+      }),
+      // Before a run, picks up changes to the block it's on, which would
+      // otherwise start with the times it had before being edited
+      syncTimer: assign(context => {
+        const { activeBlocks, currentBlockIndex } = currentProgramFrom(context)
+        const index = activeBlocks[currentBlockIndex] ? currentBlockIndex : 0
+        const block = activeBlocks[index]
+        const { seconds, leadSeconds } = blockTimes(block)
+        return {
+          currentBlockIndex: index,
+          currentSide:
+            (isEachSide(block) && context.currentSide) || startingSide(block),
+          secondsRemaining: seconds,
+          leadSecondsRemaining: leadSeconds,
+        }
       }),
       switchSides: assign({
         currentSide: () => "right" as const,
@@ -1603,31 +1668,34 @@ const timerMachine = createMachine(
         return () => clearInterval(interval)
       },
       announceBlock: context => () => {
-        const { currentBlock: block } = currentProgramFrom(context)
+        const current = currentProgramFrom(context)
+        const { currentBlock: block, secondsRemaining } = current
         const speak = speakerFrom(context)
-        if (block?.type === "timer")
-          return speak(
-            `${block.pronunciation ?? block.name} for ${block.seconds} seconds`,
-          )
-        else if (block?.type === "reps") {
-          // Handle "each side" sequence
-          if (block.sequence === "each side") {
-            const side = context.currentSide || "left"
-            return speak(
-              `${block.pronunciation ?? block.name} for ${block.reps} reps on the ${side} side`,
-            )
-          }
-          // Default "once" behavior
-          return speak(
-            `${block.pronunciation ?? block.name} for ${block.reps} reps`,
-          )
-        } else if (block?.type === "pause")
-          return speak(block.pronunciation ?? block.name)
-        else return Promise.resolve()
+        if (!block || block.type === "message") return Promise.resolve()
+        if (isTimedPause(block)) {
+          // What's left of it, as it's announced again when resuming
+          const pause = `${spokenBlock(block)} for ${spokenDuration(secondsRemaining)}`
+          const next = exerciseAfterPause(current)
+          return speak(next ? `${pause}. Next: ${spokenBlock(next)}` : pause)
+        }
+        return speak(
+          spokenBlock(
+            block,
+            isEachSide(block) ? context.currentSide || "left" : null,
+          ),
+        )
       },
       announceStartingIn: context => () => {
+        const { currentBlock, leadSecondsRemaining } =
+          currentProgramFrom(context)
         const speak = speakerFrom(context)
-        return speak("Starting in")
+        // Otherwise the seconds are counted out straight after
+        return speak(
+          hasLongLead(currentBlock) &&
+            leadSecondsRemaining > SPOKEN_LEAD_SECONDS
+            ? `Starting in ${spokenDuration(leadSecondsRemaining)}`
+            : "Starting in",
+        )
       },
       announceMessage: context => () => {
         const { currentBlock } = currentProgramFrom(context)

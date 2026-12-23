@@ -6,9 +6,9 @@ type IndicatorState = "empty" | "active" | "completed"
 interface SemiCircleProgressProps {
   side: "left" | "right"
   state: IndicatorState
-  /** Outer radius of the arc in px */
+  /** Size it's drawn at in px, then scaled to fill its container */
   size: number
-  /** Stroke width of the arc in px */
+  /** Stroke width of the arc, at that size */
   strokeWidth: number
   /** Gap angle in degrees between the two semi-circles (at top and bottom) */
   gapAngle?: number
@@ -109,8 +109,8 @@ const SemiCircleProgress = ({
 
   return (
     <svg
-      width={size}
-      height={size}
+      width="100%"
+      height="100%"
       viewBox={`0 0 ${size} ${size}`}
       style={{ position: "absolute", top: 0, left: 0 }}
     >
